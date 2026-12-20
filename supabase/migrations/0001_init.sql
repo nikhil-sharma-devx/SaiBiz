@@ -1,4 +1,5 @@
 -- Shree Sai Fly Ash Industries: cloud schema (v1)
+-- All objects are prefixed saibiz_ because the Supabase project is shared with another app.
 -- Money = bigint paise, quantity = bigint milli-units, rates = integer basis points.
 -- Every user-owned table carries user_id and is protected by RLS: a user can only
 -- ever see or write rows where user_id = auth.uid().
@@ -6,7 +7,7 @@
 create extension if not exists pgcrypto;
 
 -- ---------------------------------------------------------------- profiles
-create table public.profiles (
+create table public.saibiz_profiles (
   id uuid primary key references auth.users(id) on delete cascade,
   email text,
   full_name text,
@@ -15,22 +16,11 @@ create table public.profiles (
   updated_at timestamptz not null default now()
 );
 
-create or replace function public.handle_new_user() returns trigger
-language plpgsql security definer set search_path = public as $$
-begin
-  insert into public.profiles (id, email, full_name, avatar_url)
-  values (new.id, new.email,
-          coalesce(new.raw_user_meta_data->>'full_name', new.raw_user_meta_data->>'name'),
-          new.raw_user_meta_data->>'avatar_url')
-  on conflict (id) do nothing;
-  return new;
-end $$;
-
-create trigger on_auth_user_created after insert on auth.users
-  for each row execute function public.handle_new_user();
+-- No trigger on auth.users: this project shares its auth schema with another app,
+-- so saibiz_profiles rows are created by the app itself, never for every signup.
 
 -- Server-authoritative bookkeeping: bumps version + updated_at on every write.
-create or replace function public.touch_row() returns trigger
+create or replace function public.saibiz_touch_row() returns trigger
 language plpgsql as $$
 begin
   if tg_op = 'INSERT' then
@@ -46,7 +36,7 @@ begin
 end $$;
 
 -- ---------------------------------------------------------------- companies
-create table public.companies (
+create table public.saibiz_companies (
   id uuid primary key,
   user_id uuid not null references auth.users(id) on delete cascade,
   name text not null,
@@ -95,7 +85,7 @@ create table public.companies (
 );
 
 -- ---------------------------------------------------------------- customers
-create table public.customers (
+create table public.saibiz_customers (
   id uuid primary key,
   user_id uuid not null references auth.users(id) on delete cascade,
   name text not null,
@@ -116,7 +106,7 @@ create table public.customers (
 );
 
 -- ---------------------------------------------------------------- products
-create table public.products (
+create table public.saibiz_products (
   id uuid primary key,
   user_id uuid not null references auth.users(id) on delete cascade,
   name text not null,
@@ -135,11 +125,11 @@ create table public.products (
 );
 
 -- ---------------------------------------------------------------- invoices
-create table public.invoices (
+create table public.saibiz_invoices (
   id uuid primary key,
   user_id uuid not null references auth.users(id) on delete cascade,
-  company_id uuid not null references public.companies(id),
-  customer_id uuid references public.customers(id),
+  company_id uuid not null references public.saibiz_companies(id),
+  customer_id uuid references public.saibiz_customers(id),
   invoice_number text,
   invoice_seq integer,
   fiscal_year text not null,
@@ -188,15 +178,15 @@ create table public.invoices (
 );
 -- Collision protection across devices: second upload of the same number is REJECTED,
 -- the client marks it `conflict` and the user renumbers explicitly.
-create unique index invoices_number_uq on public.invoices (user_id, company_id, invoice_number)
+create unique index invoices_number_uq on public.saibiz_invoices (user_id, company_id, invoice_number)
   where invoice_number is not null and deleted_at is null;
-create index invoices_user_date_idx on public.invoices (user_id, invoice_date);
-create index invoices_customer_idx on public.invoices (customer_id);
+create index saibiz_invoices_user_date_idx on public.saibiz_invoices (user_id, invoice_date);
+create index saibiz_invoices_customer_idx on public.saibiz_invoices (customer_id);
 
-create table public.invoice_items (
+create table public.saibiz_invoice_items (
   id uuid primary key,
   user_id uuid not null references auth.users(id) on delete cascade,
-  invoice_id uuid not null references public.invoices(id) on delete cascade,
+  invoice_id uuid not null references public.saibiz_invoices(id) on delete cascade,
   position integer not null default 0,
   product_id uuid,
   name text not null,
@@ -223,12 +213,12 @@ create table public.invoice_items (
   version bigint not null default 1,
   constraint no_mixed_tax check (not (igst_bp > 0 and (cgst_bp > 0 or sgst_bp > 0)))
 );
-create index invoice_items_invoice_idx on public.invoice_items (invoice_id);
+create index saibiz_invoice_items_invoice_idx on public.saibiz_invoice_items (invoice_id);
 
-create table public.invoice_tax_summary (
+create table public.saibiz_invoice_tax_summary (
   id uuid primary key,
   user_id uuid not null references auth.users(id) on delete cascade,
-  invoice_id uuid not null references public.invoices(id) on delete cascade,
+  invoice_id uuid not null references public.saibiz_invoices(id) on delete cascade,
   gst_rate_bp integer not null,
   taxable_paise bigint not null default 0,
   cgst_paise bigint not null default 0,
@@ -239,12 +229,12 @@ create table public.invoice_tax_summary (
   deleted_at timestamptz,
   version bigint not null default 1
 );
-create index invoice_tax_summary_invoice_idx on public.invoice_tax_summary (invoice_id);
+create index saibiz_invoice_tax_summary_invoice_idx on public.saibiz_invoice_tax_summary (invoice_id);
 
-create table public.invoice_payments (
+create table public.saibiz_invoice_payments (
   id uuid primary key,
   user_id uuid not null references auth.users(id) on delete cascade,
-  invoice_id uuid not null references public.invoices(id) on delete cascade,
+  invoice_id uuid not null references public.saibiz_invoices(id) on delete cascade,
   customer_id uuid,
   payment_date date not null,
   amount_paise bigint not null check (amount_paise > 0),
@@ -256,9 +246,9 @@ create table public.invoice_payments (
   deleted_at timestamptz,                    -- voiding a payment is a soft delete (audited)
   version bigint not null default 1
 );
-create index invoice_payments_invoice_idx on public.invoice_payments (invoice_id);
+create index saibiz_invoice_payments_invoice_idx on public.saibiz_invoice_payments (invoice_id);
 
-create table public.invoice_audit_logs (
+create table public.saibiz_invoice_audit_logs (
   id uuid primary key,
   user_id uuid not null references auth.users(id) on delete cascade,
   invoice_id uuid not null,
@@ -269,9 +259,9 @@ create table public.invoice_audit_logs (
   deleted_at timestamptz,
   version bigint not null default 1
 );
-create index invoice_audit_logs_invoice_idx on public.invoice_audit_logs (invoice_id);
+create index saibiz_invoice_audit_logs_invoice_idx on public.saibiz_invoice_audit_logs (invoice_id);
 
-create table public.expenses (
+create table public.saibiz_expenses (
   id uuid primary key,
   user_id uuid not null references auth.users(id) on delete cascade,
   category text not null,
@@ -288,10 +278,10 @@ create table public.expenses (
   version bigint not null default 1
 );
 
-create table public.stock_movements (
+create table public.saibiz_stock_movements (
   id uuid primary key,
   user_id uuid not null references auth.users(id) on delete cascade,
-  product_id uuid not null references public.products(id),
+  product_id uuid not null references public.saibiz_products(id),
   movement_type text not null check (movement_type in ('production','adjustment','sale')),
   quantity_milli bigint not null,            -- signed
   movement_date date not null,
@@ -303,7 +293,7 @@ create table public.stock_movements (
   version bigint not null default 1
 );
 
-create table public.app_settings (
+create table public.saibiz_app_settings (
   id uuid primary key,
   user_id uuid not null references auth.users(id) on delete cascade,
   key text not null,
@@ -318,7 +308,7 @@ create table public.app_settings (
 -- ---------------------------------------------------------------- immutability
 -- An issued invoice's financial + snapshot columns can never be changed by any client.
 -- Allowed after issue: payments (separate table), cancellation, archive, notes.
-create or replace function public.guard_issued_invoice() returns trigger
+create or replace function public.saibiz_guard_issued_invoice() returns trigger
 language plpgsql as $$
 begin
   if old.status = 'issued' or old.status = 'cancelled' then
@@ -343,14 +333,14 @@ begin
   return new;
 end $$;
 
-create trigger invoices_guard before update on public.invoices
-  for each row execute function public.guard_issued_invoice();
+create trigger saibiz_invoices_guard before update on public.saibiz_invoices
+  for each row execute function public.saibiz_guard_issued_invoice();
 
-create or replace function public.guard_issued_children() returns trigger
+create or replace function public.saibiz_guard_issued_children() returns trigger
 language plpgsql as $$
 declare inv_status text;
 begin
-  select status into inv_status from public.invoices
+  select status into inv_status from public.saibiz_invoices
     where id = coalesce(new.invoice_id, old.invoice_id);
   if inv_status in ('issued','cancelled') and tg_op in ('UPDATE','DELETE') then
     raise exception 'Items of an issued invoice are immutable' using errcode = 'P0001';
@@ -358,46 +348,46 @@ begin
   return coalesce(new, old);
 end $$;
 
-create trigger invoice_items_guard before update or delete on public.invoice_items
-  for each row execute function public.guard_issued_children();
-create trigger invoice_tax_summary_guard before update or delete on public.invoice_tax_summary
-  for each row execute function public.guard_issued_children();
+create trigger saibiz_invoice_items_guard before update or delete on public.saibiz_invoice_items
+  for each row execute function public.saibiz_guard_issued_children();
+create trigger saibiz_invoice_tax_summary_guard before update or delete on public.saibiz_invoice_tax_summary
+  for each row execute function public.saibiz_guard_issued_children();
 
 -- Audit log is append-only.
-create or replace function public.audit_append_only() returns trigger
+create or replace function public.saibiz_audit_append_only() returns trigger
 language plpgsql as $$
 begin
   raise exception 'Audit log is append-only' using errcode = 'P0001';
 end $$;
-create trigger audit_no_update before update or delete on public.invoice_audit_logs
-  for each row execute function public.audit_append_only();
+create trigger saibiz_audit_no_update before update or delete on public.saibiz_invoice_audit_logs
+  for each row execute function public.saibiz_audit_append_only();
 
 -- version / updated_at triggers
 do $$
 declare t text;
 begin
-  foreach t in array array['companies','customers','products','invoices','invoice_items',
-    'invoice_tax_summary','invoice_payments','expenses','stock_movements','app_settings']
+  foreach t in array array['saibiz_companies','saibiz_customers','saibiz_products','saibiz_invoices','saibiz_invoice_items',
+    'saibiz_invoice_tax_summary','saibiz_invoice_payments','saibiz_expenses','saibiz_stock_movements','saibiz_app_settings']
   loop
     execute format('create trigger %I_touch before insert or update on public.%I
-                    for each row execute function public.touch_row()', t, t);
+                    for each row execute function public.saibiz_touch_row()', t, t);
   end loop;
 end $$;
 
 -- audit log gets version/updated_at on insert only
-create trigger invoice_audit_logs_touch before insert on public.invoice_audit_logs
-  for each row execute function public.touch_row();
+create trigger saibiz_invoice_audit_logs_touch before insert on public.saibiz_invoice_audit_logs
+  for each row execute function public.saibiz_touch_row();
 
 -- ---------------------------------------------------------------- RLS
-alter table public.profiles enable row level security;
-create policy profiles_select on public.profiles for select using (id = auth.uid());
-create policy profiles_update on public.profiles for update using (id = auth.uid()) with check (id = auth.uid());
+alter table public.saibiz_profiles enable row level security;
+create policy saibiz_profiles_select on public.saibiz_profiles for select using (id = auth.uid());
+create policy saibiz_profiles_update on public.saibiz_profiles for update using (id = auth.uid()) with check (id = auth.uid());
 
 do $$
 declare t text;
 begin
-  foreach t in array array['companies','customers','products','invoices','invoice_items',
-    'invoice_tax_summary','invoice_payments','invoice_audit_logs','expenses','stock_movements','app_settings']
+  foreach t in array array['saibiz_companies','saibiz_customers','saibiz_products','saibiz_invoices','saibiz_invoice_items',
+    'saibiz_invoice_tax_summary','saibiz_invoice_payments','saibiz_invoice_audit_logs','saibiz_expenses','saibiz_stock_movements','saibiz_app_settings']
   loop
     execute format('alter table public.%I enable row level security', t);
     execute format('alter table public.%I force row level security', t);
@@ -412,8 +402,8 @@ end $$;
 do $$
 declare t text;
 begin
-  foreach t in array array['companies','customers','products','invoices','invoice_items',
-    'invoice_tax_summary','invoice_payments','invoice_audit_logs','expenses','stock_movements','app_settings']
+  foreach t in array array['saibiz_companies','saibiz_customers','saibiz_products','saibiz_invoices','saibiz_invoice_items',
+    'saibiz_invoice_tax_summary','saibiz_invoice_payments','saibiz_invoice_audit_logs','saibiz_expenses','saibiz_stock_movements','saibiz_app_settings']
   loop
     execute format('create index %I on public.%I (user_id, updated_at)', t || '_pull_idx', t);
   end loop;
