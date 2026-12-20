@@ -1,7 +1,8 @@
 import { calculateInvoice, computePaymentStatus, type TaxCategory } from '@/domain/invoiceCalc';
 import { determineSupplyType, stateCodeFromGstin } from '@/domain/gst';
 import { amountInWords } from '@/domain/amountInWords';
-import { DEFAULT_NUMBER_FORMAT, financialYearOf, formatInvoiceNumber, validateInvoiceNumberFormat } from '@/domain/invoiceNumber';
+import { financialYearOf, trailingNumber, validateInvoiceNumberFormat } from '@/domain/invoiceNumber';
+import { DUPLICATE_NUMBER_MESSAGE, getNumberingState, isNumberTaken, nextFreeNumber, numberingOf } from './numbering';
 import { decodeRow, getRow, saveRow, type Plain, type StoreEnv } from '@/db/rowStore';
 import type { Row } from '@/db/types';
 
@@ -34,6 +35,8 @@ export interface InvoiceInput {
   buyerEmail?: string;
   buyerPinCode?: string;
   invoiceDate: string; // YYYY-MM-DD
+  /** Number to issue with. Empty in automatic mode = take the next free number. Ignored for drafts. */
+  invoiceNumber?: string;
   dueDate?: string | null;
   paymentType: 'cash' | 'credit';
   challanNo?: string;
@@ -92,24 +95,9 @@ function snapshotOf(company: Plain): Plain {
   return rest;
 }
 
-async function nextSeq(env: StoreEnv, companyId: string, fy: string, series: string): Promise<number> {
-  const r = await env.db.first<{ m: number | null }>(
-    `SELECT MAX(invoice_seq) AS m FROM invoices WHERE company_id=? AND fiscal_year=? AND series=?`,
-    [companyId, fy, series],
-  );
-  return (r?.m ?? 0) + 1;
-}
-
-/** The number the next issued invoice will get (display only; the real one is allocated inside the issuing transaction). */
+/** The number the next issued invoice will get (a suggestion; the real one is checked again inside the issuing transaction). */
 export async function peekNextInvoiceNumber(env: StoreEnv, companyId: string, invoiceDate: string): Promise<string> {
-  const company = await getRow(env.db, 'companies', companyId);
-  if (!company) return '';
-  const fy = financialYearOf(invoiceDate);
-  const series = String(company.device_code ?? '');
-  return formatInvoiceNumber(
-    { prefix: String(company.invoice_prefix ?? DEFAULT_NUMBER_FORMAT.prefix), format: String(company.invoice_number_format ?? DEFAULT_NUMBER_FORMAT.format), seqPadding: Number(company.invoice_seq_padding ?? 4) },
-    fy, await nextSeq(env, companyId, fy, series), series,
-  );
+  return (await getNumberingState(env, companyId, invoiceDate))?.nextNumber ?? '';
 }
 
 async function writeInvoice(env: StoreEnv, i: InvoiceInput, status: 'draft' | 'issued'): Promise<string> {
@@ -128,14 +116,29 @@ async function writeInvoice(env: StoreEnv, i: InvoiceInput, status: 'draft' | 'i
 
     let number: string | null = (existing?.invoice_number as string | null) ?? null;
     let seq: number | null = (existing?.invoice_seq as number | null) ?? null;
+    let numberSource: 'auto' | 'manual' | null = null;
     if (status === 'issued' && !number) {
-      seq = await nextSeq(env, i.companyId, fy, series);
-      number = formatInvoiceNumber(
-        { prefix: String(company.invoice_prefix ?? DEFAULT_NUMBER_FORMAT.prefix), format: String(company.invoice_number_format ?? DEFAULT_NUMBER_FORMAT.format), seqPadding: Number(company.invoice_seq_padding ?? 4) },
-        fy, seq, series,
-      );
-      const bad = validateInvoiceNumberFormat(number);
-      if (bad) throw new InvoiceError(`${bad} (check the invoice numbering format in Business Profile)`);
+      const ns = numberingOf(company);
+      const typed = i.invoiceNumber?.trim();
+      if (typed) {
+        const bad = validateInvoiceNumberFormat(typed);
+        if (bad) throw new InvoiceError(bad);
+        if (await isNumberTaken(env, i.companyId, typed, i.id)) {
+          const free = await nextFreeNumber(env, i.companyId, ns, i.invoiceDate, i.id);
+          throw new InvoiceError(`${DUPLICATE_NUMBER_MESSAGE} (Next free number: ${free.number})`);
+        }
+        number = typed;
+        seq = trailingNumber(typed);
+        numberSource = 'manual';
+      } else {
+        if (ns.mode === 'manual') throw new InvoiceError('Enter an invoice number.');
+        const free = await nextFreeNumber(env, i.companyId, ns, i.invoiceDate, i.id);
+        number = free.number;
+        seq = free.seq;
+        numberSource = 'auto';
+        const bad = validateInvoiceNumberFormat(number);
+        if (bad) throw new InvoiceError(`${bad} Check Invoice numbering in Settings.`);
+      }
     }
 
     const now = env.clock.now();
@@ -226,7 +229,7 @@ async function writeInvoice(env: StoreEnv, i: InvoiceInput, status: 'draft' | 'i
     }
 
     await audit(env, invoiceId, status === 'issued' ? 'issued' : existing ? 'draft_updated' : 'draft_created', {
-      number, grand_total_paise: calc.totals.grandTotalPaise,
+      number, grand_total_paise: calc.totals.grandTotalPaise, ...(numberSource ? { number_source: numberSource } : {}),
     });
     return invoiceId;
   });
@@ -308,7 +311,7 @@ export async function duplicateInvoice(env: StoreEnv, id: string, today: string)
  * Renumber an invoice whose number collided in the cloud. Allowed ONLY if the invoice never
  * reached the cloud (server_version = 0). Explicit user action, fully audited.
  */
-export async function renumberUnsyncedInvoice(env: StoreEnv, id: string): Promise<string> {
+export async function renumberUnsyncedInvoice(env: StoreEnv, id: string, desired?: string): Promise<string> {
   return env.db.transaction(async () => {
     const raw = await env.db.first<Row>(`SELECT * FROM invoices WHERE id=?`, [id]);
     if (!raw) throw new InvoiceError('Invoice not found');
@@ -316,17 +319,24 @@ export async function renumberUnsyncedInvoice(env: StoreEnv, id: string): Promis
     const inv = decodeRow('invoices', raw);
     const company = await getRow(env.db, 'companies', inv.company_id as string);
     if (!company) throw new InvoiceError('Business profile missing');
-    // Pull may have raised the max sequence since; always take the next free one.
-    const seq = await nextSeq(env, inv.company_id as string, inv.fiscal_year as string, inv.series as string);
-    const number = formatInvoiceNumber(
-      { prefix: String(company.invoice_prefix), format: String(company.invoice_number_format), seqPadding: Number(company.invoice_seq_padding) },
-      inv.fiscal_year as string, seq, inv.series as string,
-    );
+    // Pull may have raised the highest number since; take the next free one (or the one the user chose).
+    const ns = numberingOf(company);
+    let number: string; let seq: number | null;
+    if (desired?.trim()) {
+      number = desired.trim();
+      const bad = validateInvoiceNumberFormat(number);
+      if (bad) throw new InvoiceError(bad);
+      if (await isNumberTaken(env, inv.company_id as string, number, id)) throw new InvoiceError(DUPLICATE_NUMBER_MESSAGE);
+      seq = trailingNumber(number);
+    } else {
+      const free = await nextFreeNumber(env, inv.company_id as string, ns, inv.invoice_date as string, id);
+      number = free.number; seq = free.seq;
+    }
     // saveRow sets number + sync_status='pending' in one statement, so the unique index applies to the NEW number.
     await saveRow(env, 'invoices', { id, invoice_number: number, invoice_seq: seq }, { inTx: true });
     await env.db.run(`UPDATE sync_conflicts SET resolved_at=? WHERE row_id=? AND table_name='invoices' AND resolved_at IS NULL`, [env.clock.now(), id]);
     await env.db.run(`UPDATE sync_queue SET status='pending', attempts=0, next_attempt_at=NULL, last_error=NULL WHERE row_id=? AND table_name='invoices' AND status='conflict'`, [id]);
-    await audit(env, id, 'renumbered', { from: inv.invoice_number, to: number });
+    await audit(env, id, 'renumbered', { from: inv.invoice_number, to: number, number_source: desired?.trim() ? 'manual' : 'auto' });
     return number;
   });
 }

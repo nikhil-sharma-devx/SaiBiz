@@ -33,6 +33,7 @@ export const TABLES: TableDef[] = [
     email: 'text', website: 'text', bank_name: 'text', bank_branch: 'text', bank_account_holder: 'text',
     bank_account_number: 'text', bank_ifsc: 'text', bank_account_type: 'text', invoice_prefix: 'text',
     invoice_number_format: 'text', invoice_seq_padding: 'int', device_code: 'text',
+    invoice_numbering_mode: 'text', invoice_start_number: 'int', invoice_fy_reset: 'bool',
     default_payment_type: 'text', currency: 'text', invoice_footer: 'text', terms: 'text',
     payment_instructions: 'text', default_uom: 'text', default_gst_rate_bp: 'int',
     additional_charges: 'json', payment_methods: 'json', inventory_enabled: 'bool',

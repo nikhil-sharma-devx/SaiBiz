@@ -121,7 +121,6 @@ rendered with Chrome and checked against the reference (1 page for a normal invo
 - Expense attachments (bill photos) are not implemented.
 - Generated PDFs are not uploaded to Supabase Storage (they're generated on demand from the data); the cloud holds the data, not files.
 - No low-storage warning yet; no in-app export of a raw database backup (use cloud sync, or Export Center).
-- Invoice numbers can't be typed manually; they're allocated from the configured format.
 - Spreadsheet export uses SheetJS Community (`xlsx` 0.18.5) for **writing** only.
 - Amendments are done by cancelling and re-issuing (or duplicating as a draft), not by in-place credit/debit notes.
 - Sign-in with an e-mail/password is intentionally absent (Google only), per the requirements.

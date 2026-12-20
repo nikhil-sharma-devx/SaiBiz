@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, View } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import { Button, Checkbox, Dialog, Portal, Switch, Text } from 'react-native-paper';
+import { Button, Checkbox, Dialog, Portal, Switch, Text, TextInput } from 'react-native-paper';
 import { Controller, useFieldArray, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Card, Chip, FormText, KeyValue, Loading, Money, Row, Screen, SectionCard, SegmentRow } from '@/ui/components';
 import { DateField } from '@/ui/DateField';
+import { InfoTip } from '@/ui/InfoTip';
 import { PickerModal } from '@/ui/PickerModal';
 import { CustomerFormFields, emptyCustomer } from '@/ui/CustomerFormFields';
 import { colors, spacing } from '@/ui/theme';
@@ -14,7 +15,8 @@ import { useSession } from '@/state/session';
 import { usePreview } from '@/state/preview';
 import { customerSchema, invoiceFormSchema, type CustomerForm, type InvoiceFormValues, type ItemForm } from '@/validation/schemas';
 import { formToInput, fullToForm, liveCalc, previewFull } from '@/services/invoiceForm';
-import { getInvoiceFull, issueInvoice, peekNextInvoiceNumber, saveDraft } from '@/services/invoiceService';
+import { getInvoiceFull, issueInvoice, saveDraft } from '@/services/invoiceService';
+import { getNumberingState, type NumberingState } from '@/services/numbering';
 import { saveCustomer } from '@/services/masterData';
 import { listCustomers, listProducts } from '@/repos/queries';
 import { getRow } from '@/db/rowStore';
@@ -49,7 +51,10 @@ export default function InvoiceEditor() {
   const w = useWatch({ control });
 
   const [ready, setReady] = useState(false);
-  const [nextNo, setNextNo] = useState('');
+  const [numState, setNumState] = useState<NumberingState | null>(null);
+  const [noText, setNoText] = useState('');
+  const [noEdited, setNoEdited] = useState(false);
+  const [noEditing, setNoEditing] = useState(false);
   const [saveBuyer, setSaveBuyer] = useState(false);
   const [custPicker, setCustPicker] = useState(false);
   const [prodPickerFor, setProdPickerFor] = useState<number | null>(null);
@@ -83,7 +88,15 @@ export default function InvoiceEditor() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refs, id]);
 
-  useEffect(() => { if (ready) void peekNextInvoiceNumber(env, companyId, w.invoiceDate || todayIso()).then(setNextNo); }, [ready, w.invoiceDate, env, companyId]);
+  useEffect(() => {
+    if (ready) void getNumberingState(env, companyId, w.invoiceDate || todayIso()).then((s) => { if (s) setNumState(s); });
+  }, [ready, w.invoiceDate, env, companyId]);
+  const manualMode = numState?.settings.mode === 'manual';
+  const suggested = numState?.nextNumber ?? '';
+  // Automatic mode: show the suggestion until the user types their own. Manual mode: they must type one.
+  const shownNo = noEdited || manualMode ? noText : suggested;
+  /** What to send when issuing: empty means "take the next free number inside the transaction". */
+  const typedNo = manualMode || noEdited ? noText.trim() : '';
 
   const companyState = String(refs?.company?.state_code ?? '08');
   const items = (w.items ?? []) as ItemForm[];
@@ -139,7 +152,7 @@ export default function InvoiceEditor() {
 
   const onPreview = handleSubmit(async (v) => {
     const co = refs?.company; if (!co) return;
-    const full = previewFull(formToInput(v, companyId, id), co, nextNo || 'PREVIEW');
+    const full = previewFull(formToInput(v, companyId, id), co, shownNo || suggested || 'PREVIEW');
     setPreview(wrapDocument([buildInvoiceBody(full, 'original', { logoData: co.logo_data as string, signatureData: co.signature_data as string })]), 'Invoice preview');
     router.push('/preview');
   }, () => Alert.alert('Fix the highlighted fields first', 'The preview needs a complete invoice.'));
@@ -150,7 +163,7 @@ export default function InvoiceEditor() {
     setBusy(true);
     try {
       const cid = await maybeSaveBuyer(v);
-      const issuedId = await run(() => issueInvoice(env, formToInput({ ...v, customerId: cid }, companyId, id)));
+      const issuedId = await run(() => issueInvoice(env, { ...formToInput({ ...v, customerId: cid }, companyId, id), invoiceNumber: typedNo }));
       if (issuedId) router.replace(`/invoice/${issuedId}`);
     } catch (e) { Alert.alert('Could not issue invoice', (e as Error).message); } finally { setBusy(false); }
   }, () => Alert.alert('Please fix the highlighted fields', 'Some required details are missing or invalid.'));
@@ -194,7 +207,22 @@ export default function InvoiceEditor() {
       </SectionCard>
 
       <SectionCard title="Invoice details">
-        <KeyValue k="Invoice number" v={id && nextNo ? `Assigned on issue (next ${nextNo})` : `Assigned on issue (next ${nextNo || '…'})`} />
+        <View style={{ gap: 4 }}>
+          <Row style={{ justifyContent: 'space-between' }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center' }}><Text style={{ fontWeight: '600' }}>Invoice number</Text><InfoTip topic="invoiceNumber" /></View>
+            {!noEditing && !manualMode ? <Button compact onPress={() => { setNoText(shownNo); setNoEditing(true); }}>Edit</Button> : null}
+          </Row>
+          {noEditing || manualMode ? (
+            <TextInput mode="outlined" dense value={noText} onChangeText={(x) => { setNoText(x); setNoEdited(true); }} autoCapitalize="characters" maxLength={16}
+              placeholder={manualMode && suggested ? `Next free: ${suggested}` : undefined} autoFocus={noEditing} />
+          ) : (
+            <Text variant="headlineSmall" style={{ color: colors.navy, fontWeight: '700' }}>{shownNo || '…'}</Text>
+          )}
+          <Text style={{ color: colors.muted, fontSize: 12 }}>
+            {manualMode ? 'Type the number for this invoice. It must not be used by another invoice.' : noEdited ? 'Custom number. It must not be used by another invoice; later invoices continue after the highest number.' : 'Automatically suggested from your last issued invoice. You can change it before issuing.'}
+          </Text>
+          {noEdited && !manualMode ? <Button compact onPress={() => { setNoEdited(false); setNoEditing(false); setNoText(''); }} style={{ alignSelf: 'flex-start' }}>Use suggested ({suggested})</Button> : null}
+        </View>
         <Controller control={control} name="invoiceDate" render={({ field, fieldState }) => <DateField label="Invoice date *" value={field.value} onChange={field.onChange} error={fieldState.error?.message} />} />
         <Controller control={control} name="paymentType" render={({ field }) => <SegmentRow value={field.value} onChange={field.onChange} options={[{ value: 'cash', label: 'Cash' }, { value: 'credit', label: 'Credit' }]} />} />
         {w.paymentType === 'credit' ? <Controller control={control} name="dueDate" render={({ field, fieldState }) => <DateField label="Due date (optional)" optional value={field.value ?? ''} onChange={field.onChange} error={fieldState.error?.message} />} /> : null}

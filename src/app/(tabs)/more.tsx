@@ -16,6 +16,7 @@ const ITEMS: Item[] = [
   { title: 'Expenses', hint: 'Record and report business expenses', icon: 'receipt-text-outline', href: '/expenses' },
   { title: 'Inventory', hint: 'Production and stock (optional)', icon: 'warehouse', href: '/inventory' },
   { title: 'Business profile', hint: 'Company, GSTIN, bank, invoice settings', icon: 'domain', href: '/profile' },
+  { title: 'Invoice numbering', hint: 'Automatic or manual numbers, prefix, start number', icon: 'numeric', href: '/numbering' },
   { title: 'Sync & backup', hint: 'Cloud status, conflicts, retry', icon: 'cloud-sync-outline', href: '/sync' },
   { title: 'Account & settings', hint: 'Signed-in account, sign out', icon: 'account-cog-outline', href: '/settings' },
 ];
