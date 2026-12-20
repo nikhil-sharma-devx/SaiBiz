@@ -1,7 +1,7 @@
 {
   "expo": {
     "name": "Shree Sai Billing",
-    "slug": "shree-sai-billing",
+    "slug": "shreesaiflyashindustaries",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
@@ -20,7 +20,14 @@
     },
     "plugins": [
       "expo-router",
-      ["expo-splash-screen", { "backgroundColor": "#14306b", "image": "./assets/images/splash-icon.png", "imageWidth": 120 }],
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#14306b",
+          "image": "./assets/images/splash-icon.png",
+          "imageWidth": 120
+        }
+      ],
       "expo-sqlite",
       "expo-secure-store",
       "expo-web-browser",
@@ -29,6 +36,15 @@
       "expo-image-picker",
       "./plugins/withWhatsAppQueries"
     ],
-    "experiments": { "typedRoutes": true, "reactCompiler": true }
+    "experiments": {
+      "typedRoutes": true,
+      "reactCompiler": true
+    },
+    "owner": "nikhil_sharma11",
+    "extra": {
+      "eas": {
+        "projectId": "ddbb24cc-453d-4801-a78e-d747e9ce45c6"
+      }
+    }
   }
 }
