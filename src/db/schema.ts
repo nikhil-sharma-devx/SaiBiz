@@ -1,0 +1,88 @@
+/**
+ * Table registry: the single description of which columns travel between SQLite and
+ * Supabase. Used by repositories (serialisation) and the sync engine. A unit test
+ * verifies it matches both the SQLite migration and the Postgres migration.
+ */
+
+export type ColKind = 'text' | 'int' | 'bool' | 'json';
+
+export interface TableDef {
+  name: string;
+  /** Business columns (the common ones below are added automatically). */
+  cols: Record<string, ColKind>;
+  /** Sync push order rank: parents before children. */
+  rank: number;
+}
+
+export const COMMON_COLS: Record<string, ColKind> = {
+  id: 'text',
+  user_id: 'text',
+  created_at: 'text',
+  updated_at: 'text',
+  deleted_at: 'text',
+  version: 'int',
+};
+
+const t = (name: string, rank: number, cols: Record<string, ColKind>): TableDef => ({ name, rank, cols });
+
+export const TABLES: TableDef[] = [
+  t('companies', 1, {
+    name: 'text', owner_name: 'text', tagline: 'text', logo_data: 'text', signature_data: 'text',
+    gstin: 'text', pan: 'text', address_line: 'text', village: 'text', city: 'text', district: 'text',
+    state: 'text', state_code: 'text', pin_code: 'text', country: 'text', phone: 'text', alt_phone: 'text',
+    email: 'text', website: 'text', bank_name: 'text', bank_branch: 'text', bank_account_holder: 'text',
+    bank_account_number: 'text', bank_ifsc: 'text', bank_account_type: 'text', invoice_prefix: 'text',
+    invoice_number_format: 'text', invoice_seq_padding: 'int', device_code: 'text',
+    default_payment_type: 'text', currency: 'text', invoice_footer: 'text', terms: 'text',
+    payment_instructions: 'text', default_uom: 'text', default_gst_rate_bp: 'int',
+    additional_charges: 'json', payment_methods: 'json', inventory_enabled: 'bool',
+  }),
+  t('customers', 1, {
+    name: 'text', id_type: 'text', id_number: 'text', address: 'text', state: 'text', state_code: 'text',
+    pin_code: 'text', phone: 'text', email: 'text', notes: 'text', archived: 'bool',
+  }),
+  t('products', 1, {
+    name: 'text', description: 'text', hsn: 'text', uom: 'text', default_rate_paise: 'int',
+    gst_rate_bp: 'int', tax_category: 'text', is_active: 'bool', track_inventory: 'bool',
+  }),
+  t('invoices', 2, {
+    company_id: 'text', customer_id: 'text', invoice_number: 'text', invoice_seq: 'int', fiscal_year: 'text',
+    series: 'text', status: 'text', invoice_date: 'text', due_date: 'text', payment_type: 'text',
+    challan_no: 'text', eway_bill_no: 'text', reverse_charge: 'bool', supply_type: 'text',
+    buyer_name: 'text', buyer_address: 'text', buyer_id_type: 'text', buyer_id_number: 'text',
+    buyer_state: 'text', buyer_state_code: 'text', buyer_phone: 'text', buyer_email: 'text',
+    buyer_pin_code: 'text', company_snapshot: 'json', total_quantity_milli: 'int', gross_paise: 'int',
+    discount_paise: 'int', taxable_paise: 'int', cgst_paise: 'int', sgst_paise: 'int', igst_paise: 'int',
+    other_charges_paise: 'int', other_charges_label: 'text', round_off_paise: 'int',
+    grand_total_paise: 'int', amount_in_words: 'text', notes: 'text', issued_at: 'text',
+    cancelled_at: 'text', cancel_reason: 'text', archived: 'bool', duplicated_from_id: 'text',
+  }),
+  t('invoice_items', 3, {
+    invoice_id: 'text', position: 'int', product_id: 'text', name: 'text', description: 'text', hsn: 'text',
+    uom: 'text', quantity_milli: 'int', rate_paise: 'int', tax_category: 'text', gst_rate_bp: 'int',
+    cgst_bp: 'int', sgst_bp: 'int', igst_bp: 'int', gross_paise: 'int', discount_paise: 'int',
+    taxable_paise: 'int', cgst_paise: 'int', sgst_paise: 'int', igst_paise: 'int', line_total_paise: 'int',
+  }),
+  t('invoice_tax_summary', 3, {
+    invoice_id: 'text', gst_rate_bp: 'int', taxable_paise: 'int', cgst_paise: 'int', sgst_paise: 'int',
+    igst_paise: 'int',
+  }),
+  t('invoice_payments', 3, {
+    invoice_id: 'text', customer_id: 'text', payment_date: 'text', amount_paise: 'int', method: 'text',
+    reference: 'text', notes: 'text',
+  }),
+  t('invoice_audit_logs', 3, { invoice_id: 'text', action: 'text', details: 'json' }),
+  t('expenses', 1, {
+    category: 'text', description: 'text', amount_paise: 'int', expense_date: 'text',
+    payment_method: 'text', vendor: 'text', reference: 'text', notes: 'text',
+  }),
+  t('stock_movements', 2, {
+    product_id: 'text', movement_type: 'text', quantity_milli: 'int', movement_date: 'text',
+    invoice_id: 'text', notes: 'text',
+  }),
+  t('app_settings', 1, { key: 'text', value: 'json' }),
+];
+
+export const TABLE_BY_NAME: Record<string, TableDef> = Object.fromEntries(TABLES.map((x) => [x.name, x]));
+
+export const allCols = (def: TableDef): Record<string, ColKind> => ({ ...COMMON_COLS, ...def.cols });

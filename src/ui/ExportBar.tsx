@@ -1,0 +1,54 @@
+import React, { useState } from 'react';
+import { Alert, View } from 'react-native';
+import { Button, Text } from 'react-native-paper';
+import { Card, Row } from './components';
+import { notify } from './notify';
+import { colors } from './theme';
+import { saveToDevice, shareFile, shareViaWhatsApp, type GeneratedFile } from '@/platform/files';
+
+/**
+ * Generate PDF / Excel on demand, then Save / Share / WhatsApp the actual file.
+ * Documents are generated only when asked, never in the background.
+ */
+export function ExportBar({ makePdf, makeXlsx, message, disabled }: {
+  makePdf?: () => Promise<GeneratedFile[]>;
+  makeXlsx?: () => Promise<GeneratedFile>;
+  message: string;
+  disabled?: boolean;
+}) {
+  const [files, setFiles] = useState<GeneratedFile[]>([]);
+  const [busy, setBusy] = useState<string | null>(null);
+
+  const gen = async (kind: 'pdf' | 'xlsx') => {
+    setBusy(kind); setFiles([]);
+    try {
+      const out = kind === 'pdf' ? await makePdf!() : [await makeXlsx!()];
+      setFiles(out);
+      if (out.length > 1) notify(`Large export split into ${out.length} files to keep it reliable.`);
+    } catch (e) { Alert.alert('Could not generate the file', (e as Error).message); } finally { setBusy(null); }
+  };
+  const act = async (label: string, fn: () => Promise<void>) => {
+    setBusy(label);
+    try { await fn(); } catch (e) { Alert.alert('Failed', (e as Error).message); } finally { setBusy(null); }
+  };
+
+  return (
+    <View style={{ gap: 8 }}>
+      <Row>
+        {makePdf ? <Button mode="contained" icon="file-pdf-box" style={{ flex: 1 }} loading={busy === 'pdf'} disabled={!!busy || disabled} onPress={() => gen('pdf')}>Generate PDF</Button> : null}
+        {makeXlsx ? <Button mode="contained" icon="file-excel" style={{ flex: 1 }} loading={busy === 'xlsx'} disabled={!!busy || disabled} onPress={() => gen('xlsx')}>Generate Excel</Button> : null}
+      </Row>
+      {files.map((f) => (
+        <Card key={f.uri} style={{ padding: 12 }}>
+          <Text style={{ fontWeight: '600' }} numberOfLines={1}>{f.name}</Text>
+          <Row style={{ marginTop: 8, flexWrap: 'wrap' }}>
+            <Button compact mode="outlined" icon="download" disabled={!!busy} onPress={() => act('save', async () => { const u = await saveToDevice(f); notify(u ? `Saved ${f.name}` : 'Save cancelled'); })}>Save</Button>
+            <Button compact mode="outlined" icon="share-variant" disabled={!!busy} onPress={() => act('share', async () => { const r = await shareFile(f, f.name); if (!r.ok) Alert.alert('Could not share', r.message); })}>Share</Button>
+            <Button compact mode="contained" icon="whatsapp" buttonColor="#1f9d55" disabled={!!busy} onPress={() => act('wa', async () => { const r = await shareViaWhatsApp(f, message); notify(r.ok ? r.note : r.message, r.ok ? undefined : 'WhatsApp'); })}>WhatsApp</Button>
+          </Row>
+        </Card>
+      ))}
+      {files.length > 0 ? <Text style={{ color: colors.muted, fontSize: 12 }}>The share sheet cannot confirm delivery; check WhatsApp to be sure the file was sent.</Text> : null}
+    </View>
+  );
+}

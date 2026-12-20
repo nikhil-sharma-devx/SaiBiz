@@ -1,0 +1,158 @@
+/**
+ * Versioned SQLite migrations. NEVER edit a shipped migration; append a new one.
+ * Applied in order inside a transaction; `PRAGMA user_version` records progress,
+ * so existing user data is preserved across app updates.
+ */
+
+export interface Migration {
+  version: number;
+  name: string;
+  sql: string;
+}
+
+/** Columns every synced row has. sync_status / last_synced_at / server_version are local-only. */
+const base = `
+  id TEXT PRIMARY KEY NOT NULL,
+  user_id TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  deleted_at TEXT,
+  version INTEGER NOT NULL DEFAULT 1,
+  sync_status TEXT NOT NULL DEFAULT 'pending',
+  server_version INTEGER NOT NULL DEFAULT 0,
+  last_synced_at TEXT`;
+
+export const MIGRATIONS: Migration[] = [
+  {
+    version: 1,
+    name: 'initial schema',
+    sql: `
+CREATE TABLE companies (${base},
+  name TEXT NOT NULL, owner_name TEXT, tagline TEXT, logo_data TEXT, signature_data TEXT,
+  gstin TEXT, pan TEXT, address_line TEXT, village TEXT, city TEXT, district TEXT, state TEXT,
+  state_code TEXT, pin_code TEXT, country TEXT, phone TEXT, alt_phone TEXT, email TEXT, website TEXT,
+  bank_name TEXT, bank_branch TEXT, bank_account_holder TEXT, bank_account_number TEXT, bank_ifsc TEXT,
+  bank_account_type TEXT, invoice_prefix TEXT NOT NULL DEFAULT 'INV',
+  invoice_number_format TEXT NOT NULL DEFAULT '{PREFIX}/{FYS}/{SEQ}',
+  invoice_seq_padding INTEGER NOT NULL DEFAULT 4, device_code TEXT NOT NULL DEFAULT '',
+  default_payment_type TEXT NOT NULL DEFAULT 'cash', currency TEXT NOT NULL DEFAULT 'INR',
+  invoice_footer TEXT, terms TEXT, payment_instructions TEXT, default_uom TEXT,
+  default_gst_rate_bp INTEGER, additional_charges TEXT NOT NULL DEFAULT '[]',
+  payment_methods TEXT NOT NULL DEFAULT '["Cash","UPI","Bank Transfer","Cheque"]',
+  inventory_enabled INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE customers (${base},
+  name TEXT NOT NULL, id_type TEXT NOT NULL DEFAULT 'none', id_number TEXT, address TEXT, state TEXT,
+  state_code TEXT, pin_code TEXT, phone TEXT, email TEXT, notes TEXT, archived INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX customers_name_idx ON customers(name);
+
+CREATE TABLE products (${base},
+  name TEXT NOT NULL, description TEXT, hsn TEXT, uom TEXT NOT NULL DEFAULT 'Pcs',
+  default_rate_paise INTEGER NOT NULL DEFAULT 0, gst_rate_bp INTEGER NOT NULL DEFAULT 0,
+  tax_category TEXT NOT NULL DEFAULT 'taxable', is_active INTEGER NOT NULL DEFAULT 1,
+  track_inventory INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE invoices (${base},
+  company_id TEXT NOT NULL REFERENCES companies(id), customer_id TEXT REFERENCES customers(id),
+  invoice_number TEXT, invoice_seq INTEGER, fiscal_year TEXT NOT NULL, series TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'draft', invoice_date TEXT NOT NULL, due_date TEXT,
+  payment_type TEXT NOT NULL DEFAULT 'cash', challan_no TEXT, eway_bill_no TEXT,
+  reverse_charge INTEGER NOT NULL DEFAULT 0, supply_type TEXT NOT NULL DEFAULT 'intra',
+  buyer_name TEXT NOT NULL, buyer_address TEXT, buyer_id_type TEXT NOT NULL DEFAULT 'none',
+  buyer_id_number TEXT, buyer_state TEXT, buyer_state_code TEXT, buyer_phone TEXT, buyer_email TEXT,
+  buyer_pin_code TEXT, company_snapshot TEXT NOT NULL,
+  total_quantity_milli INTEGER NOT NULL DEFAULT 0, gross_paise INTEGER NOT NULL DEFAULT 0,
+  discount_paise INTEGER NOT NULL DEFAULT 0, taxable_paise INTEGER NOT NULL DEFAULT 0,
+  cgst_paise INTEGER NOT NULL DEFAULT 0, sgst_paise INTEGER NOT NULL DEFAULT 0,
+  igst_paise INTEGER NOT NULL DEFAULT 0, other_charges_paise INTEGER NOT NULL DEFAULT 0,
+  other_charges_label TEXT, round_off_paise INTEGER NOT NULL DEFAULT 0,
+  grand_total_paise INTEGER NOT NULL DEFAULT 0, amount_in_words TEXT, notes TEXT, issued_at TEXT,
+  cancelled_at TEXT, cancel_reason TEXT, archived INTEGER NOT NULL DEFAULT 0, duplicated_from_id TEXT
+);
+CREATE UNIQUE INDEX invoices_number_uq ON invoices(company_id, invoice_number)
+  WHERE invoice_number IS NOT NULL AND deleted_at IS NULL AND sync_status <> 'conflict';
+CREATE INDEX invoices_date_idx ON invoices(invoice_date);
+CREATE INDEX invoices_customer_idx ON invoices(customer_id);
+CREATE INDEX invoices_status_idx ON invoices(status);
+
+CREATE TABLE invoice_items (${base},
+  invoice_id TEXT NOT NULL REFERENCES invoices(id), position INTEGER NOT NULL DEFAULT 0, product_id TEXT,
+  name TEXT NOT NULL, description TEXT, hsn TEXT, uom TEXT NOT NULL DEFAULT 'Pcs',
+  quantity_milli INTEGER NOT NULL, rate_paise INTEGER NOT NULL, tax_category TEXT NOT NULL DEFAULT 'taxable',
+  gst_rate_bp INTEGER NOT NULL DEFAULT 0, cgst_bp INTEGER NOT NULL DEFAULT 0, sgst_bp INTEGER NOT NULL DEFAULT 0,
+  igst_bp INTEGER NOT NULL DEFAULT 0, gross_paise INTEGER NOT NULL DEFAULT 0,
+  discount_paise INTEGER NOT NULL DEFAULT 0, taxable_paise INTEGER NOT NULL DEFAULT 0,
+  cgst_paise INTEGER NOT NULL DEFAULT 0, sgst_paise INTEGER NOT NULL DEFAULT 0,
+  igst_paise INTEGER NOT NULL DEFAULT 0, line_total_paise INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX invoice_items_invoice_idx ON invoice_items(invoice_id);
+
+CREATE TABLE invoice_tax_summary (${base},
+  invoice_id TEXT NOT NULL REFERENCES invoices(id), gst_rate_bp INTEGER NOT NULL,
+  taxable_paise INTEGER NOT NULL DEFAULT 0, cgst_paise INTEGER NOT NULL DEFAULT 0,
+  sgst_paise INTEGER NOT NULL DEFAULT 0, igst_paise INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX invoice_tax_summary_invoice_idx ON invoice_tax_summary(invoice_id);
+
+CREATE TABLE invoice_payments (${base},
+  invoice_id TEXT NOT NULL REFERENCES invoices(id), customer_id TEXT, payment_date TEXT NOT NULL,
+  amount_paise INTEGER NOT NULL CHECK (amount_paise > 0), method TEXT NOT NULL DEFAULT 'Cash',
+  reference TEXT, notes TEXT
+);
+CREATE INDEX invoice_payments_invoice_idx ON invoice_payments(invoice_id);
+
+CREATE TABLE invoice_audit_logs (${base},
+  invoice_id TEXT NOT NULL, action TEXT NOT NULL, details TEXT NOT NULL DEFAULT '{}'
+);
+CREATE INDEX invoice_audit_logs_invoice_idx ON invoice_audit_logs(invoice_id);
+
+CREATE TABLE expenses (${base},
+  category TEXT NOT NULL, description TEXT, amount_paise INTEGER NOT NULL, expense_date TEXT NOT NULL,
+  payment_method TEXT, vendor TEXT, reference TEXT, notes TEXT
+);
+
+CREATE TABLE stock_movements (${base},
+  product_id TEXT NOT NULL REFERENCES products(id), movement_type TEXT NOT NULL,
+  quantity_milli INTEGER NOT NULL, movement_date TEXT NOT NULL, invoice_id TEXT, notes TEXT
+);
+
+CREATE TABLE app_settings (${base},
+  key TEXT NOT NULL UNIQUE, value TEXT NOT NULL DEFAULT 'null'
+);
+
+-- Outbox: one row per pending change. The payload is NOT stored; the engine reads the
+-- current row when sending, so a later edit never uploads stale data.
+CREATE TABLE sync_queue (
+  id TEXT PRIMARY KEY NOT NULL,
+  table_name TEXT NOT NULL,
+  row_id TEXT NOT NULL,
+  op TEXT NOT NULL,                       -- 'upsert'
+  idempotency_key TEXT NOT NULL UNIQUE,   -- row_id:version
+  status TEXT NOT NULL DEFAULT 'pending', -- pending|syncing|failed|conflict
+  attempts INTEGER NOT NULL DEFAULT 0,
+  next_attempt_at TEXT,
+  last_error TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX sync_queue_status_idx ON sync_queue(status, next_attempt_at);
+CREATE INDEX sync_queue_row_idx ON sync_queue(table_name, row_id);
+
+CREATE TABLE sync_state (key TEXT PRIMARY KEY NOT NULL, value TEXT);
+
+CREATE TABLE sync_errors (
+  id TEXT PRIMARY KEY NOT NULL, table_name TEXT, row_id TEXT, message TEXT NOT NULL, created_at TEXT NOT NULL
+);
+
+-- Offline conflict record: both versions kept until the user decides.
+CREATE TABLE sync_conflicts (
+  id TEXT PRIMARY KEY NOT NULL, table_name TEXT NOT NULL, row_id TEXT NOT NULL,
+  local_json TEXT NOT NULL, server_json TEXT, reason TEXT NOT NULL, created_at TEXT NOT NULL,
+  resolved_at TEXT
+);
+`,
+  },
+];
