@@ -1,8 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
-import { FAB, Searchbar, Text } from 'react-native-paper';
-import { Card, Chip, EmptyState, Money, Row, Screen } from '@/ui/components';
+import {Searchbar, Text } from 'react-native-paper';
+import { Card, Chip, EmptyState, Money, Row, Screen, Fab } from '@/ui/components';
 import { colors, spacing } from '@/ui/theme';
 import { useDbQuery } from '@/ui/hooks';
 import { supplierBalances } from '@/repos/purchaseQueries';
@@ -44,7 +44,7 @@ export default function Suppliers() {
           </Card>
         ))}
       </Screen>
-      <FAB icon="plus" label="Supplier" style={{ position: 'absolute', right: 16, bottom: 16 }} onPress={() => router.push('/supplier-edit')} />
+      <Fab label="Supplier" onPress={() => router.push('/supplier-edit')} />
     </View>
   );
 }

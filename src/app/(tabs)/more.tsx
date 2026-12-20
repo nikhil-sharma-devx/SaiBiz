@@ -3,46 +3,44 @@ import { View } from 'react-native';
 import { useRouter, type Href } from 'expo-router';
 import { Text } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { Card, Row, Screen } from '@/ui/components';
+import { Card, Reveal, Screen } from '@/ui/components';
 import { colors, spacing } from '@/ui/theme';
 import { useSession } from '@/state/session';
 
-type Item = { title: string; hint: string; icon: keyof typeof MaterialCommunityIcons.glyphMap; href: Href };
+type Item = { title: string; icon: keyof typeof MaterialCommunityIcons.glyphMap; href: Href };
 const ITEMS: Item[] = [
-  { title: 'Purchases', hint: 'Supplier bills, ITC, returns', icon: 'cart-arrow-down', href: '/purchases' },
-  { title: 'Suppliers', hint: 'People you buy from', icon: 'truck-outline', href: '/suppliers' },
-  { title: 'Payables', hint: 'What you owe suppliers, by due date', icon: 'cash-minus', href: '/payables' },
-  { title: 'GST summary', hint: 'Output tax, input tax credit, net position', icon: 'percent-outline', href: '/gst' },
-  { title: 'Payments', hint: 'Receivables, payments received, overdue', icon: 'cash-multiple', href: '/payments' },
-  { title: 'Customer ledger', hint: 'Statements by customer and period', icon: 'book-account-outline', href: '/ledger' },
-  { title: 'Reports', hint: 'Sales, GST, products, customers', icon: 'chart-box-outline', href: '/reports' },
-  { title: 'Export Center', hint: 'PDF & Excel, share on WhatsApp', icon: 'export-variant', href: '/export' },
-  { title: 'Expenses', hint: 'Record and report business expenses', icon: 'receipt-text-outline', href: '/expenses' },
-  { title: 'Inventory', hint: 'Production and stock (optional)', icon: 'warehouse', href: '/inventory' },
-  { title: 'Business profile', hint: 'Company, GSTIN, bank, invoice settings', icon: 'domain', href: '/profile' },
-  { title: 'Invoice numbering', hint: 'Automatic or manual numbers, prefix, start number', icon: 'numeric', href: '/numbering' },
-  { title: 'Sync & backup', hint: 'Cloud status, conflicts, retry', icon: 'cloud-sync-outline', href: '/sync' },
-  { title: 'Account & settings', hint: 'Signed-in account, sign out', icon: 'account-cog-outline', href: '/settings' },
+  { title: 'Purchases', icon: 'cart-arrow-down', href: '/purchases' },
+  { title: 'Suppliers', icon: 'truck-outline', href: '/suppliers' },
+  { title: 'Payables', icon: 'cash-minus', href: '/payables' },
+  { title: 'GST summary', icon: 'percent-outline', href: '/gst' },
+  { title: 'Payments', icon: 'cash-multiple', href: '/payments' },
+  { title: 'Customer ledger', icon: 'book-account-outline', href: '/ledger' },
+  { title: 'Reports', icon: 'chart-box-outline', href: '/reports' },
+  { title: 'Export Center', icon: 'export-variant', href: '/export' },
+  { title: 'Expenses', icon: 'receipt-text-outline', href: '/expenses' },
+  { title: 'Inventory', icon: 'warehouse', href: '/inventory' },
+  { title: 'Business profile', icon: 'domain', href: '/profile' },
+  { title: 'Invoice numbering', icon: 'numeric', href: '/numbering' },
+  { title: 'Sync & backup', icon: 'cloud-sync-outline', href: '/sync' },
+  { title: 'Account & settings', icon: 'account-cog-outline', href: '/settings' },
 ];
 
 export default function More() {
   const router = useRouter();
   const email = useSession((s) => s.email);
   return (
-    <Screen>
-      <Text style={{ color: colors.muted, marginBottom: spacing.md }}>Signed in as {email}</Text>
-      <View style={{ gap: 8 }}>
-        {ITEMS.map((i) => (
-          <Card key={i.title} onPress={() => router.push(i.href)} style={{ padding: spacing.md }}>
-            <Row>
-              <MaterialCommunityIcons name={i.icon} size={26} color={colors.navy} />
-              <View style={{ flex: 1 }}>
-                <Text style={{ fontWeight: '700', fontSize: 15 }}>{i.title}</Text>
-                <Text style={{ color: colors.muted, fontSize: 12 }}>{i.hint}</Text>
+    <Screen tab>
+      <Text style={{ color: colors.muted, marginBottom: spacing.md }} numberOfLines={1}>{email}</Text>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+        {ITEMS.map((i, n) => (
+          <Reveal key={i.title} index={Math.floor(n / 2)} style={{ flexBasis: '47%', flexGrow: 1 }}>
+            <Card onPress={() => router.push(i.href)} style={{ padding: spacing.md, gap: 10, minHeight: 104 }}>
+              <View style={{ width: 42, height: 42, borderRadius: 14, backgroundColor: colors.blueBg, alignItems: 'center', justifyContent: 'center' }}>
+                <MaterialCommunityIcons name={i.icon} size={23} color={colors.accentDark} />
               </View>
-              <MaterialCommunityIcons name="chevron-right" size={22} color={colors.muted} />
-            </Row>
-          </Card>
+              <Text style={{ fontWeight: '800', fontSize: 14 }} numberOfLines={2}>{i.title}</Text>
+            </Card>
+          </Reveal>
         ))}
       </View>
     </Screen>

@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
 import { FlatList, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Button, FAB, Searchbar, Text } from 'react-native-paper';
-import { Card, Chip, EmptyState, Money, Row } from '@/ui/components';
+import {Button, Searchbar, Text } from 'react-native-paper';
+import { Card, Chip, EmptyState, Money, Row, Fab } from '@/ui/components';
 import { colors, spacing } from '@/ui/theme';
 import { useDbQuery } from '@/ui/hooks';
 import { listProducts } from '@/repos/queries';
@@ -21,7 +21,7 @@ export default function Products() {
       <FlatList
         data={data ?? []}
         keyExtractor={(p) => p.id as string}
-        contentContainerStyle={{ padding: spacing.md, paddingTop: 0, paddingBottom: 100, gap: 8 }}
+        contentContainerStyle={{ padding: spacing.md, paddingTop: 0, paddingBottom: 180, gap: 8 }}
         ListEmptyComponent={loading || search ? undefined : (
           <Card>
             <EmptyState title="Your product catalogue is empty" hint="Add your products once and pick them on every invoice. You set the GST rate yourself; nothing is assumed." />
@@ -47,7 +47,7 @@ export default function Products() {
           </Card>
         )}
       />
-      <FAB icon="plus" label="Product" onPress={() => router.push('/product/form')} style={{ position: 'absolute', right: 16, bottom: 16, backgroundColor: colors.navy }} color="#fff" />
+      <Fab label="Product" onPress={() => router.push('/product/form')} tab />
     </View>
   );
 }

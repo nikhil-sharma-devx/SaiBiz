@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
-import { View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { ActivityIndicator, PaperProvider, Text } from 'react-native-paper';
@@ -7,7 +8,9 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { envProblems } from '@/config/env';
 import { useSession } from '@/state/session';
-import { colors, theme } from '@/ui/theme';
+import { colors, gradients, theme } from '@/ui/theme';
+
+const HeaderBg = () => <LinearGradient colors={gradients.header} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />;
 
 export default function RootLayout() {
   const status = useSession((s) => s.status);
@@ -33,7 +36,7 @@ export default function RootLayout() {
       </View>
     );
   } else if (status === 'booting') {
-    gate = <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.navy }}><ActivityIndicator color="#fff" /></View>;
+    gate = <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.navyDark }}><ActivityIndicator color="#fff" /></View>;
   }
 
   return (
@@ -42,7 +45,7 @@ export default function RootLayout() {
         <PaperProvider theme={theme}>
           <StatusBar style="light" />
           {gate ?? (
-            <Stack screenOptions={{ headerStyle: { backgroundColor: colors.navy }, headerTintColor: '#fff', headerTitleStyle: { fontWeight: '600' }, contentStyle: { backgroundColor: colors.bg } }}>
+            <Stack screenOptions={{ headerStyle: { backgroundColor: colors.navyDark }, headerBackground: HeaderBg, headerTintColor: '#fff', headerTitleStyle: { fontWeight: '800' }, animation: 'fade_from_bottom', animationDuration: 220, contentStyle: { backgroundColor: colors.bg } }}>
               <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
               <Stack.Screen name="login" options={{ headerShown: false }} />
             </Stack>
