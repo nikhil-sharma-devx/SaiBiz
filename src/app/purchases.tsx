@@ -1,8 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
-import { Chip as PaperChip, FAB, Searchbar, Text } from 'react-native-paper';
-import { Card, Chip, EmptyState, KeyValue, Money, Row, Screen, SectionCard, SegmentRow } from '@/ui/components';
+import {Chip as PaperChip, Searchbar, Text } from 'react-native-paper';
+import { Card, Chip, EmptyState, KeyValue, Money, Row, Screen, SectionCard, SegmentRow, Fab } from '@/ui/components';
 import { ExportBar } from '@/ui/ExportBar';
 import { colors, spacing } from '@/ui/theme';
 import { dmy, todayIso, useDbQuery } from '@/ui/hooks';
@@ -88,7 +88,7 @@ export default function Purchases() {
           </SectionCard>
         ) : null}
       </Screen>
-      <FAB icon="plus" label="Purchase" style={{ position: 'absolute', right: 16, bottom: 16 }} onPress={() => router.push('/purchase-edit')} />
+      <Fab label="Purchase" onPress={() => router.push('/purchase-edit')} />
     </View>
   );
 }

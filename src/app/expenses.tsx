@@ -1,10 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { Stack } from 'expo-router';
-import { Button, Dialog, FAB, Portal, Text } from 'react-native-paper';
+import {Button, Dialog, Portal, Text } from 'react-native-paper';
 import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Card, EmptyState, FormText, KeyValue, Money, Row, Screen, SectionCard, SegmentRow } from '@/ui/components';
+import { Card, EmptyState, FormText, KeyValue, Money, Row, Screen, SectionCard, SegmentRow, Fab } from '@/ui/components';
 import { DateField } from '@/ui/DateField';
 import { ExportBar } from '@/ui/ExportBar';
 import { colors, spacing } from '@/ui/theme';
@@ -74,7 +74,7 @@ export default function Expenses() {
         ) : null}
         <Text style={{ color: colors.muted, fontSize: 12, marginTop: 8 }}>Attachments (bill photos) are not implemented yet.</Text>
       </Screen>
-      <FAB icon="plus" label="Expense" onPress={() => open()} style={{ position: 'absolute', right: 16, bottom: 16, backgroundColor: colors.navy }} color="#fff" />
+      <Fab label="Expense" onPress={() => open()} />
       <Portal>
         <Dialog visible={!!editing} onDismiss={() => setEditing(null)} style={{ maxHeight: '92%' }}>
           <Dialog.Title>{editing?.id ? 'Edit expense' : 'New expense'}</Dialog.Title>
