@@ -1,47 +1,34 @@
-import { GoogleSignin, isCancelledResponse, isErrorWithCode, isSuccessResponse, statusCodes } from '@react-native-google-signin/google-signin';
-import { env } from '@/config/env';
+import * as WebBrowser from 'expo-web-browser';
+import * as Linking from 'expo-linking';
 import { supabase } from '@/lib/supabase';
+
+WebBrowser.maybeCompleteAuthSession();
 
 export type GoogleSignInResult = { ok: true } | { ok: false; cancelled?: boolean; message: string };
 
-let configured = false;
-function configure(): boolean {
-  if (!env?.googleWebClientId) return false;
-  if (!configured) {
-    // The Web client ID is the token audience; it must be listed in Supabase -> Auth -> Google -> Client IDs.
-    GoogleSignin.configure({ webClientId: env.googleWebClientId });
-    configured = true;
-  }
-  return true;
-}
-
 /**
- * Native Google sign-in (Android account sheet, no browser). The Google ID token is handed to
- * Supabase, which verifies it and issues the session; user data lives in the same Supabase project.
+ * Google sign-in through Supabase's Google OAuth provider (PKCE).
+ * `prompt=select_account` always shows the Google account chooser, which is also how
+ * "switch account" works. Supabase links identities that share a verified email.
  */
 export async function signInWithGoogle(): Promise<GoogleSignInResult> {
   if (!supabase) return { ok: false, message: 'Cloud login is not configured (missing .env).' };
-  if (!configure()) return { ok: false, message: 'Google sign-in is not configured (missing EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID).' };
-  try {
-    await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
-    // Clear any cached Google account so the account chooser always shows ("switch account").
-    await GoogleSignin.signOut().catch(() => undefined);
-    const res = await GoogleSignin.signIn();
-    if (isCancelledResponse(res)) return { ok: false, cancelled: true, message: 'Sign-in was cancelled.' };
-    if (!isSuccessResponse(res) || !res.data.idToken) return { ok: false, message: 'Google did not return an ID token.' };
-    const { error } = await supabase.auth.signInWithIdToken({ provider: 'google', token: res.data.idToken });
-    if (error) return { ok: false, message: error.message };
-    return { ok: true };
-  } catch (e) {
-    if (isErrorWithCode(e)) {
-      if (e.code === statusCodes.SIGN_IN_CANCELLED) return { ok: false, cancelled: true, message: 'Sign-in was cancelled.' };
-      if (e.code === statusCodes.IN_PROGRESS) return { ok: false, message: 'Sign-in is already in progress.' };
-      if (e.code === statusCodes.PLAY_SERVICES_NOT_AVAILABLE) return { ok: false, message: 'Google Play Services is not available on this device.' };
-    }
-    return { ok: false, message: (e as Error).message || 'Google sign-in failed.' };
-  }
-}
+  const redirectTo = Linking.createURL('auth-callback');
+  const { data, error } = await supabase.auth.signInWithOAuth({
+    provider: 'google',
+    options: { redirectTo, skipBrowserRedirect: true, queryParams: { prompt: 'select_account' } },
+  });
+  if (error || !data?.url) return { ok: false, message: error?.message ?? 'Could not start Google sign-in.' };
 
-export async function signOutGoogle(): Promise<void> {
-  if (configure()) await GoogleSignin.signOut().catch(() => undefined);
+  const res = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
+  if (res.type !== 'success') return { ok: false, cancelled: true, message: 'Sign-in was cancelled.' };
+
+  const url = new URL(res.url);
+  const providerError = url.searchParams.get('error_description') ?? url.searchParams.get('error');
+  if (providerError) return { ok: false, message: providerError };
+  const code = url.searchParams.get('code');
+  if (!code) return { ok: false, message: 'Google did not return an authorisation code.' };
+  const { error: exErr } = await supabase.auth.exchangeCodeForSession(code);
+  if (exErr) return { ok: false, message: exErr.message };
+  return { ok: true };
 }
