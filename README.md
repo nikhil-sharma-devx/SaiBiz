@@ -100,14 +100,14 @@ with live totals and on-screen preview · customers (with inline create, ledger,
 invoice, void, outstanding, overdue, WhatsApp reminders) · customer ledger PDF/Excel · reports (sales by day/week/month/quarter/FY, GST by rate,
 HSN, customers, products, payment methods, outstanding, paid vs unpaid, expenses) with PDF/Excel · Export Center (presets, custom range, invoice-number
 range, hand-picked; summary before generating; bulk PDF in ascending number order, one invoice per page, original/duplicate/both) · 5-sheet Excel ·
-Android share sheet + WhatsApp · print · expenses · optional inventory · business profile (everything editable, logo, signature, preview) · sync centre with conflict resolution · global search.
+Android share sheet + WhatsApp · print · **suppliers · purchase bills (per-line discount, GST, draft/finalized) · supplier payments · purchase returns · ITC classification (eligible / ineligible / pending, never assumed) · purchase register · payables · indicative GST summary (output vs input) · stock ledger (purchase, return, opening, production, consumption, adjustment)** · expenses · optional inventory · business profile (everything editable, logo, signature, preview) · sync centre with conflict resolution · global search.
 
 ## 4. What is verified, and what is not
 
 **Verified (automated):** GST/rounding/discount/IGST/exempt maths; money parsing/formatting; GSTIN checksum; amount in words; numbering & FY;
 invoice lifecycle (issue, lock, duplicate, cancel, snapshot immutability, payments, void); sync (offline→online, backoff, lost response, duplicate
 prevention, second device restore, conflicts, duplicate-number conflict + renumber, account isolation, ordering vs. immutability); export filters,
-ascending order, date ranges; Excel sheets/values/formats; dashboard/ledger/report queries; schema registry ⇄ both migrations. The invoice PDF layout was
+ascending order, date ranges; purchase maths (per-line discount, CGST/SGST vs IGST, exact partial returns), supplier bill uniqueness, payments/balance, ITC buckets, stock-in/out, GST position, purchase exports, purchase sync ordering and immutability; Excel sheets/values/formats; dashboard/ledger/report queries; schema registry ⇄ both migrations. The invoice PDF layout was
 rendered with Chrome and checked against the reference (1 page for a normal invoice; a 40-row invoice flows to 2 pages).
 
 **Not verified: please test before relying on it:**
@@ -121,7 +121,9 @@ rendered with Chrome and checked against the reference (1 page for a normal invo
 - Expense attachments (bill photos) are not implemented.
 - Generated PDFs are not uploaded to Supabase Storage (they're generated on demand from the data); the cloud holds the data, not files.
 - No low-storage warning yet; no in-app export of a raw database backup (use cloud sync, or Export Center).
-- Invoice numbers can't be typed manually; they're allocated from the configured format.
+- **Not built yet from the purchases brief:** dark mode (colours are still a single light palette), the 6-step business-profile setup wizard, supplier bill attachments (photos/PDF), purchase WhatsApp-specific messages (purchase PDF/Excel go through the normal share sheet), a per-product "track in inventory" switch on the product form (the flag exists and is honoured, but is edited through the data layer only), and inline help icons on every older screen (they exist on numbering and the purchase screens).
+- The GST summary is indicative only. It is not a GSTR-1/GSTR-3B return, does not file anything, and counts only ITC you mark Eligible.
+- Purchases and the new numbering have not been run against a live Supabase project: apply `0002_invoice_numbering.sql` and `0003_suppliers_purchases.sql` in order, and add `ssfa://auth-callback` to Supabase redirect URLs.
 - Spreadsheet export uses SheetJS Community (`xlsx` 0.18.5) for **writing** only.
 - Amendments are done by cancelling and re-issuing (or duplicating as a draft), not by in-place credit/debit notes.
 - Sign-in with an e-mail/password is intentionally absent (Google only), per the requirements.

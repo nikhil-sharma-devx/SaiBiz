@@ -19,9 +19,13 @@ export const INITIAL_COMPANY = {
   bank_branch: 'Central University of Rajasthan',
   bank_account_number: '66672110000022',
   bank_ifsc: 'BKID0006667',
-  invoice_prefix: 'SSFA',
-  invoice_number_format: '{PREFIX}/{FYS}/{SEQ}',
-  invoice_seq_padding: 4,
+  // Plain numbers by default (1, 2, 3 ...). Prefix / year / series are optional (Settings > Invoice numbering).
+  invoice_prefix: '',
+  invoice_number_format: '{PREFIX}{SEQ}',
+  invoice_seq_padding: 0,
+  invoice_numbering_mode: 'auto',
+  invoice_start_number: 1,
+  invoice_fy_reset: false,
   default_payment_type: 'cash',
   default_uom: 'Pcs',
   terms: [

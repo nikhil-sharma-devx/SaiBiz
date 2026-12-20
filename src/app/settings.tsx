@@ -31,6 +31,10 @@ export default function Settings() {
         <Text style={{ color: colors.muted, fontSize: 12 }}>Account ID {userId?.slice(0, 8)}…  Each account has its own database on this phone and its own cloud backup.</Text>
         <Button mode="outlined" icon="swap-horizontal" onPress={out}>Switch account / sign out</Button>
       </SectionCard>
+      <SectionCard title="Invoice configuration">
+        <Button mode="outlined" icon="numeric" onPress={() => router.push('/numbering')}>Invoice numbering</Button>
+        <Text style={{ color: colors.muted, fontSize: 12 }}>Automatic or manual numbers, starting number, optional prefix and yearly restart.</Text>
+      </SectionCard>
       <Card style={{ marginBottom: spacing.md }}>
         <Text style={{ color: colors.muted }}>Version {Application.nativeApplicationVersion ?? '1.0.0'} ({Application.nativeBuildVersion ?? 'dev'})</Text>
       </Card>

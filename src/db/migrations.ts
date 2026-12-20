@@ -155,4 +155,80 @@ CREATE TABLE sync_conflicts (
 );
 `,
   },
+  {
+    version: 2,
+    name: 'flexible invoice numbering',
+    // Existing companies keep their current prefix/format; only the new options are added.
+    sql: `
+ALTER TABLE companies ADD COLUMN invoice_numbering_mode TEXT NOT NULL DEFAULT 'auto';
+ALTER TABLE companies ADD COLUMN invoice_start_number INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE companies ADD COLUMN invoice_fy_reset INTEGER NOT NULL DEFAULT 0;
+CREATE INDEX invoices_company_seq_idx ON invoices(company_id, series, invoice_seq);
+`,
+  },
+  {
+    version: 3,
+    name: 'suppliers, purchases, supplier payments, returns',
+    sql: `
+CREATE TABLE suppliers (${base},
+  name TEXT NOT NULL, contact_person TEXT, phone TEXT, alt_phone TEXT, email TEXT, address TEXT, city TEXT,
+  district TEXT, state TEXT, state_code TEXT, pin_code TEXT, country TEXT, gstin TEXT, pan TEXT,
+  registration_type TEXT NOT NULL DEFAULT 'registered', bank_name TEXT, bank_account_holder TEXT,
+  bank_account_number TEXT, bank_ifsc TEXT, bank_branch TEXT, notes TEXT, archived INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX suppliers_name_idx ON suppliers(name);
+
+CREATE TABLE purchases (${base},
+  supplier_id TEXT REFERENCES suppliers(id), supplier_name TEXT NOT NULL, supplier_gstin TEXT, supplier_state_code TEXT,
+  supplier_registration_type TEXT, supplier_invoice_no TEXT, purchase_date TEXT NOT NULL, due_date TEXT,
+  purchase_type TEXT NOT NULL DEFAULT 'goods', place_of_supply_state_code TEXT, supply_type TEXT NOT NULL DEFAULT 'intra',
+  status TEXT NOT NULL DEFAULT 'draft', payment_method TEXT, notes TEXT,
+  gross_paise INTEGER NOT NULL DEFAULT 0, discount_paise INTEGER NOT NULL DEFAULT 0, taxable_paise INTEGER NOT NULL DEFAULT 0,
+  cgst_paise INTEGER NOT NULL DEFAULT 0, sgst_paise INTEGER NOT NULL DEFAULT 0, igst_paise INTEGER NOT NULL DEFAULT 0,
+  other_charges_paise INTEGER NOT NULL DEFAULT 0, round_off_paise INTEGER NOT NULL DEFAULT 0, grand_total_paise INTEGER NOT NULL DEFAULT 0,
+  itc_eligible_paise INTEGER NOT NULL DEFAULT 0, itc_ineligible_paise INTEGER NOT NULL DEFAULT 0, itc_pending_paise INTEGER NOT NULL DEFAULT 0,
+  itc_claim_status TEXT NOT NULL DEFAULT 'not_claimed', itc_claim_period TEXT, reconciliation_status TEXT NOT NULL DEFAULT 'unreconciled',
+  finalized_at TEXT, cancelled_at TEXT, cancel_reason TEXT, archived INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX purchases_date_idx ON purchases(purchase_date);
+CREATE INDEX purchases_supplier_idx ON purchases(supplier_id);
+-- One bill number per supplier (cancelled bills may be entered again correctly).
+CREATE UNIQUE INDEX purchases_supplier_bill_uq ON purchases(supplier_id, supplier_invoice_no)
+  WHERE supplier_invoice_no IS NOT NULL AND supplier_id IS NOT NULL AND deleted_at IS NULL
+    AND status <> 'cancelled' AND status <> 'draft' AND sync_status <> 'conflict';
+
+CREATE TABLE purchase_items (${base},
+  purchase_id TEXT NOT NULL REFERENCES purchases(id), position INTEGER NOT NULL DEFAULT 0, product_id TEXT,
+  name TEXT NOT NULL, description TEXT, hsn TEXT, uom TEXT NOT NULL DEFAULT 'Pcs',
+  quantity_milli INTEGER NOT NULL, rate_paise INTEGER NOT NULL, discount_paise INTEGER NOT NULL DEFAULT 0,
+  tax_category TEXT NOT NULL DEFAULT 'taxable', gst_rate_bp INTEGER NOT NULL DEFAULT 0,
+  cgst_bp INTEGER NOT NULL DEFAULT 0, sgst_bp INTEGER NOT NULL DEFAULT 0, igst_bp INTEGER NOT NULL DEFAULT 0,
+  gross_paise INTEGER NOT NULL DEFAULT 0, taxable_paise INTEGER NOT NULL DEFAULT 0, cgst_paise INTEGER NOT NULL DEFAULT 0,
+  sgst_paise INTEGER NOT NULL DEFAULT 0, igst_paise INTEGER NOT NULL DEFAULT 0, line_total_paise INTEGER NOT NULL DEFAULT 0,
+  itc_status TEXT NOT NULL DEFAULT 'pending', itc_reason TEXT
+);
+CREATE INDEX purchase_items_purchase_idx ON purchase_items(purchase_id);
+
+CREATE TABLE purchase_payments (${base},
+  purchase_id TEXT NOT NULL REFERENCES purchases(id), supplier_id TEXT, payment_date TEXT NOT NULL,
+  amount_paise INTEGER NOT NULL, method TEXT NOT NULL DEFAULT 'Cash', reference TEXT, notes TEXT
+);
+CREATE INDEX purchase_payments_purchase_idx ON purchase_payments(purchase_id);
+
+CREATE TABLE purchase_returns (${base},
+  purchase_id TEXT NOT NULL REFERENCES purchases(id), supplier_id TEXT, return_date TEXT NOT NULL, credit_note_no TEXT, reason TEXT,
+  taxable_paise INTEGER NOT NULL DEFAULT 0, cgst_paise INTEGER NOT NULL DEFAULT 0, sgst_paise INTEGER NOT NULL DEFAULT 0,
+  igst_paise INTEGER NOT NULL DEFAULT 0, total_paise INTEGER NOT NULL DEFAULT 0, itc_reversal_paise INTEGER NOT NULL DEFAULT 0,
+  items TEXT NOT NULL DEFAULT '[]'
+);
+CREATE INDEX purchase_returns_purchase_idx ON purchase_returns(purchase_id);
+
+CREATE TABLE purchase_audit_logs (${base},
+  purchase_id TEXT NOT NULL, action TEXT NOT NULL, details TEXT NOT NULL DEFAULT '{}'
+);
+CREATE INDEX purchase_audit_purchase_idx ON purchase_audit_logs(purchase_id);
+
+ALTER TABLE stock_movements ADD COLUMN purchase_id TEXT;
+`,
+  },
 ];
