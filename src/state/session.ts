@@ -12,7 +12,7 @@ import { saveRow, type StoreEnv } from '@/db/rowStore';
 import type { Db } from '@/db/types';
 import { SyncEngine, getSyncStatus } from '@/sync/engine';
 import { createSupabaseRemote } from '@/sync/supabaseRemote';
-import { signInWithGoogle } from '@/auth/google';
+import { signInWithGoogle, signOutGoogle } from '@/auth/google';
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 type Status = 'booting' | 'misconfigured' | 'signedOut' | 'ready';
@@ -133,6 +133,7 @@ export const useSession = create<SessionState>((set, get) => {
 
     async signOut() {
       await supabase?.auth.signOut();
+      await signOutGoogle();
       await closeDb();
       set({ status: 'signedOut', userId: null, email: null, name: null, env: null, companyId: null, sync: emptySync });
     },
