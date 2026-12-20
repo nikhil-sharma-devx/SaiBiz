@@ -63,11 +63,15 @@ describe('invoice lifecycle', () => {
     expect(f.invoice.igst_paise).toBe(25000 + 126000);
   });
 
-  it('restarts numbering per financial year', async () => {
+  it('continues the sequence across financial years unless a yearly restart is switched on', async () => {
     const { db, env, companyId } = await setup();
     await issueInvoice(env, input(companyId, { invoiceDate: '2026-03-31' }));
     const id = await issueInvoice(env, input(companyId, { invoiceDate: '2026-04-01' }));
-    expect((await getInvoiceFull(db, id))!.invoice.invoice_number).toBe('SSFA/26-27/0001');
+    expect((await getInvoiceFull(db, id))!.invoice.invoice_number).toBe('SSFA/26-27/0002');
+
+    await saveRow(env, 'companies', { id: companyId, invoice_fy_reset: true });
+    const first = await issueInvoice(env, input(companyId, { invoiceDate: '2027-04-02' }));
+    expect((await getInvoiceFull(db, first))!.invoice.invoice_number).toBe('SSFA/27-28/0001');
   });
 
   it('drafts have no number, can be edited, and consume none', async () => {

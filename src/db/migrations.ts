@@ -155,4 +155,15 @@ CREATE TABLE sync_conflicts (
 );
 `,
   },
+  {
+    version: 2,
+    name: 'flexible invoice numbering',
+    // Existing companies keep their current prefix/format; only the new options are added.
+    sql: `
+ALTER TABLE companies ADD COLUMN invoice_numbering_mode TEXT NOT NULL DEFAULT 'auto';
+ALTER TABLE companies ADD COLUMN invoice_start_number INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE companies ADD COLUMN invoice_fy_reset INTEGER NOT NULL DEFAULT 0;
+CREATE INDEX invoices_company_seq_idx ON invoices(company_id, series, invoice_seq);
+`,
+  },
 ];

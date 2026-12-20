@@ -150,11 +150,13 @@ describe('invoice numbering', () => {
     expect(financialYearOf('2026-04-01')).toBe('2026-27');
     expect(financialYearOf('2026-12-20')).toBe('2026-27');
   });
-  it('formats within the 16-char GST limit', () => {
-    const n = formatInvoiceNumber(DEFAULT_NUMBER_FORMAT, '2026-27', 7);
+  it('defaults to plain numbers and still supports prefix, year and series formats', () => {
+    expect(formatInvoiceNumber(DEFAULT_NUMBER_FORMAT, '2026-27', 7)).toBe('7');
+    const legacy = { prefix: 'SSFA', format: '{PREFIX}/{FYS}/{SEQ}', seqPadding: 4 };
+    const n = formatInvoiceNumber(legacy, '2026-27', 7);
     expect(n).toBe('SSFA/26-27/0007');
     expect(validateInvoiceNumberFormat(n)).toBeNull();
     expect(validateInvoiceNumberFormat('X'.repeat(17))).not.toBeNull();
-    expect(formatInvoiceNumber({ ...DEFAULT_NUMBER_FORMAT, format: '{PREFIX}{DEV}/{SEQ}' }, '2026-27', 3, 'B')).toBe('SSFAB/0003');
+    expect(formatInvoiceNumber({ ...legacy, format: '{PREFIX}{DEV}/{SEQ}' }, '2026-27', 3, 'B')).toBe('SSFAB/0003');
   });
 });

@@ -1,7 +1,7 @@
 import type { Db, Row, SqlValue } from '@/db/types';
 import { computePaymentStatus, type PaymentStatus } from '@/domain/invoiceCalc';
 import { decodeRow, type Plain } from '@/db/rowStore';
-import { financialYearOf, financialYearRange } from '@/domain/invoiceNumber';
+import { financialYearOf, financialYearRange, sortByInvoiceNumber } from '@/domain/invoiceNumber';
 
 /** Read-only queries. All data comes from SQLite so every screen works offline. */
 
@@ -67,10 +67,12 @@ export async function listInvoices(db: Db, q: InvoiceListQuery = {}): Promise<In
 
   const dir = q.desc === false ? 1 : -1;
   const sort = q.sort ?? 'date';
+  if (sort === 'number') {
+    return sortByInvoiceNumber(list, (r) => ({ fiscalYear: r.fiscal_year, series: '', seq: r.invoice_seq, number: r.invoice_number }), q.desc !== false);
+  }
   list.sort((a, b) => {
     let c = 0;
     switch (sort) {
-      case 'number': c = a.fiscal_year.localeCompare(b.fiscal_year) || (a.invoice_seq ?? 1e9) - (b.invoice_seq ?? 1e9); break;
       case 'customer': c = a.buyer_name.localeCompare(b.buyer_name); break;
       case 'total': c = a.grand_total_paise - b.grand_total_paise; break;
       case 'status': c = a.payment_status.localeCompare(b.payment_status); break;

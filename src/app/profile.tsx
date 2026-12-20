@@ -18,14 +18,12 @@ import { getRow, type Plain } from '@/db/rowStore';
 import { bpToPercent } from '@/domain/money';
 import { previewFull } from '@/services/invoiceForm';
 import { buildInvoiceBody, wrapDocument } from '@/export/invoiceHtml';
-import { DEFAULT_NUMBER_FORMAT, financialYearOf, formatInvoiceNumber } from '@/domain/invoiceNumber';
 
 const s = (x: unknown) => (x == null ? '' : String(x));
 const toForm = (c: Plain): CompanyForm => ({
   name: s(c.name), owner_name: s(c.owner_name), tagline: s(c.tagline), gstin: s(c.gstin), pan: s(c.pan), address_line: s(c.address_line), village: s(c.village), city: s(c.city), district: s(c.district),
   state: s(c.state), state_code: s(c.state_code), pin_code: s(c.pin_code), country: s(c.country), phone: s(c.phone), alt_phone: s(c.alt_phone), email: s(c.email), website: s(c.website),
   bank_name: s(c.bank_name), bank_branch: s(c.bank_branch), bank_account_holder: s(c.bank_account_holder), bank_account_number: s(c.bank_account_number), bank_ifsc: s(c.bank_ifsc), bank_account_type: s(c.bank_account_type),
-  invoice_prefix: s(c.invoice_prefix) || 'INV', invoice_number_format: s(c.invoice_number_format) || DEFAULT_NUMBER_FORMAT.format, invoice_seq_padding: s(c.invoice_seq_padding || 4), device_code: s(c.device_code),
   default_payment_type: (c.default_payment_type as 'cash' | 'credit') ?? 'cash', default_uom: s(c.default_uom), default_gst_rate: c.default_gst_rate_bp != null ? bpToPercent(c.default_gst_rate_bp as number) : '',
   invoice_footer: s(c.invoice_footer), terms: s(c.terms), payment_instructions: s(c.payment_instructions), inventory_enabled: !!c.inventory_enabled,
 });
@@ -50,14 +48,12 @@ export default function Profile() {
   const [company, setCompany] = useState<Plain | null>(null);
   const [logo, setLogo] = useState<string | null>(null);
   const [sign, setSign] = useState<string | null>(null);
-  const { control, handleSubmit, reset, getValues, watch } = useForm<CompanyForm>({ resolver: zodResolver(companySchema) });
+  const { control, handleSubmit, reset, getValues } = useForm<CompanyForm>({ resolver: zodResolver(companySchema) });
 
   useEffect(() => {
     getRow(env.db, 'companies', companyId).then((c) => { if (c) { setCompany(c); setLogo((c.logo_data as string) ?? null); setSign((c.signature_data as string) ?? null); reset(toForm(c)); } });
   }, [env, companyId, reset]);
 
-  const prefix = watch('invoice_prefix'); const fmt = watch('invoice_number_format'); const pad = watch('invoice_seq_padding'); const dev = watch('device_code');
-  const example = (() => { try { return formatInvoiceNumber({ prefix: prefix || 'INV', format: fmt || DEFAULT_NUMBER_FORMAT.format, seqPadding: Number(pad) || 4 }, financialYearOf(new Date().toISOString().slice(0, 10)), 1, (dev ?? '').toUpperCase()); } catch { return ''; } })();
 
   const save = handleSubmit(async (v) => {
     const ok = await run(() => saveCompany(env, companyId, v, { logo_data: logo, signature_data: sign }));
@@ -71,7 +67,7 @@ export default function Profile() {
     const full = previewFull({
       companyId, buyerName: 'Sample Customer', buyerAddress: 'Customer address line', buyerIdType: 'none', buyerStateCode: String(v.state_code || '08'), invoiceDate: new Date().toISOString().slice(0, 10),
       paymentType: v.default_payment_type, items: [{ name: 'Sample product', hsn: '6815', uom: v.default_uom || 'Pcs', quantityMilli: 1_000_000, ratePaise: 800, taxCategory: 'taxable', gstRateBp: 500 }],
-    }, base as Plain, example || 'SAMPLE/0001');
+    }, base as Plain, '1');
     setPreview(wrapDocument([buildInvoiceBody(full, 'original', { logoData: logo, signatureData: sign })]), 'Invoice preview');
     router.push('/preview');
   };
@@ -129,11 +125,7 @@ export default function Profile() {
       </SectionCard>
 
       <SectionCard title="Invoice settings" collapsible>
-        <Text style={{ color: colors.muted, fontSize: 12 }}>Numbering restarts each financial year (April). Example: <Text style={{ fontWeight: '700', color: colors.text }}>{example}</Text>. Tokens: {'{PREFIX} {FY} {FYS} {DEV} {SEQ}'}. Max 16 characters.</Text>
-        <FormText control={control} name="invoice_prefix" label="Invoice prefix" autoCapitalize="characters" maxLength={8} />
-        <FormText control={control} name="invoice_number_format" label="Numbering format" autoCapitalize="characters" />
-        <FormText control={control} name="invoice_seq_padding" label="Sequence digits" keyboardType="number-pad" maxLength={1} />
-        <FormText control={control} name="device_code" label="Device code (only if several phones issue invoices offline: e.g. A, B; add {DEV} to the format)" autoCapitalize="characters" maxLength={3} />
+        <Button mode="outlined" icon="numeric" onPress={() => router.push('/numbering')}>Invoice numbering (prefix, start number, manual)</Button>
         <Text style={{ color: colors.muted, fontSize: 12 }}>Default payment type</Text>
         <Controller control={control} name="default_payment_type" render={({ field }) => <SegmentRow value={field.value} onChange={field.onChange} options={[{ value: 'cash', label: 'Cash' }, { value: 'credit', label: 'Credit' }]} />} />
         <FormText control={control} name="default_uom" label="Default unit (UOM)" />

@@ -1,6 +1,7 @@
 import { formatIndianNumber, milliToDecimal, bpToPercent } from '@/domain/money';
 import type { InvoiceFull } from '@/services/invoiceService';
 import type { Plain } from '@/db/rowStore';
+import { sortByInvoiceNumber } from '@/domain/invoiceNumber';
 
 /**
  * Pure HTML builder for the tax invoice (A4 portrait). Every business detail comes from
@@ -219,13 +220,12 @@ export interface BulkPdfOptions {
   assets?: PdfAssets;
 }
 
-/** Sort ascending by (fiscal_year, series, invoice_seq, number); drafts without a number are excluded. */
+/** Ascending by numeric invoice number (see sortByInvoiceNumber); drafts without a number are excluded upstream. */
 export function sortInvoicesAscending<T extends { invoice: Plain }>(list: T[]): T[] {
-  const key = (i: Plain) => [String(i.fiscal_year), String(i.series ?? ''), Number(i.invoice_seq ?? 0), String(i.invoice_number ?? '')] as const;
-  return [...list].sort((a, b) => {
-    const x = key(a.invoice), y = key(b.invoice);
-    return x[0].localeCompare(y[0]) || x[1].localeCompare(y[1]) || x[2] - y[2] || x[3].localeCompare(y[3], undefined, { numeric: true });
-  });
+  return sortByInvoiceNumber(list, (f) => ({
+    fiscalYear: String(f.invoice.fiscal_year), series: String(f.invoice.series ?? ''),
+    seq: f.invoice.invoice_seq == null ? null : Number(f.invoice.invoice_seq), number: f.invoice.invoice_number == null ? null : String(f.invoice.invoice_number),
+  }));
 }
 
 /** One document: each invoice starts on a new page, ascending by invoice number; its copies stay together. */
