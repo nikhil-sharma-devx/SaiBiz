@@ -1,0 +1,69 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Alert } from 'react-native';
+import { useFocusEffect } from 'expo-router';
+import { useSession } from '@/state/session';
+import type { Db } from '@/db/types';
+import type { StoreEnv } from '@/db/rowStore';
+
+/** Runs a SQLite read and re-runs it whenever local data changes or the screen regains focus. */
+export function useDbQuery<T>(fn: (db: Db, env: StoreEnv) => Promise<T>, deps: unknown[] = []): { data: T | null; loading: boolean; error: string | null; reload: () => void } {
+  const env = useSession((s) => s.env);
+  const version = useSession((s) => s.dataVersion);
+  const [data, setData] = useState<T | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [tick, setTick] = useState(0);
+  const seq = useRef(0);
+  const fnRef = useRef(fn);
+  // Keep the latest query function without making it a dependency (callers pass inline closures).
+  // Declared before the fetch effect so it is current whenever that effect runs.
+  useEffect(() => { fnRef.current = fn; });
+
+  useFocusEffect(useCallback(() => { setTick((t) => t + 1); }, []));
+  useEffect(() => {
+    if (!env) return;
+    const mine = ++seq.current;
+    // Starting a fetch legitimately flips the loading flag; stale results are discarded via `seq`.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setLoading(true);
+    fnRef.current(env.db, env)
+      .then((d) => { if (mine === seq.current) { setData(d); setError(null); } })
+      .catch((e: Error) => { if (mine === seq.current) setError(e.message); })
+      .finally(() => { if (mine === seq.current) setLoading(false); });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [env, version, tick, ...deps]);
+  return { data, loading, error, reload: () => setTick((t) => t + 1) };
+}
+
+/** Standard guard for service calls: runs, notifies the session (refresh + background sync), shows errors. */
+export function useAction() {
+  const afterWrite = useSession((s) => s.afterWrite);
+  return useCallback(async <T,>(fn: () => Promise<T>, opts: { silentError?: boolean } = {}): Promise<T | undefined> => {
+    try {
+      const r = await fn();
+      afterWrite();
+      return r;
+    } catch (e) {
+      if (!opts.silentError) Alert.alert('Could not save', (e as Error).message);
+      return undefined;
+    }
+  }, [afterWrite]);
+}
+
+export const confirm = (title: string, message: string, confirmLabel = 'Confirm', destructive = false): Promise<boolean> =>
+  new Promise((resolve) => {
+    Alert.alert(title, message, [
+      { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
+      { text: confirmLabel, style: destructive ? 'destructive' : 'default', onPress: () => resolve(true) },
+    ], { cancelable: true, onDismiss: () => resolve(false) });
+  });
+
+export const todayIso = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+export const dmy = (iso?: string | null) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso ?? '');
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : '';
+};
