@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
 import { FlatList, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { FAB, Searchbar, Text } from 'react-native-paper';
-import { Card, EmptyState, Money, Row } from '@/ui/components';
+import {Searchbar, Text } from 'react-native-paper';
+import { Card, EmptyState, Money, Row, Fab } from '@/ui/components';
 import { colors, spacing } from '@/ui/theme';
 import { useDbQuery } from '@/ui/hooks';
 import { listCustomers } from '@/repos/queries';
@@ -19,7 +19,7 @@ export default function Customers() {
       <FlatList
         data={data ?? []}
         keyExtractor={(c) => c.id as string}
-        contentContainerStyle={{ padding: spacing.md, paddingTop: 0, paddingBottom: 100, gap: 8 }}
+        contentContainerStyle={{ padding: spacing.md, paddingTop: 0, paddingBottom: 180, gap: 8 }}
         ListEmptyComponent={loading ? undefined : <EmptyState title={search ? 'No matching customers' : 'No customers yet'} hint="Add a customer here, or while creating an invoice." action={search ? undefined : 'Add customer'} onAction={() => router.push('/customer/form')} />}
         renderItem={({ item: c }) => (
           <Card onPress={() => router.push(`/customer/${c.id}`)} style={{ padding: spacing.md }}>
@@ -32,7 +32,7 @@ export default function Customers() {
           </Card>
         )}
       />
-      <FAB icon="plus" label="Customer" onPress={() => router.push('/customer/form')} style={{ position: 'absolute', right: 16, bottom: 16, backgroundColor: colors.navy }} color="#fff" />
+      <Fab label="Customer" onPress={() => router.push('/customer/form')} tab />
     </View>
   );
 }
