@@ -17,7 +17,7 @@ function block(sql: string, header: RegExp): string {
 describe('schema registry matches both migrations', () => {
   for (const t of TABLES) {
     it(`${t.name}: every synced column exists in SQLite and Postgres`, () => {
-      const pgBlock = block(pg, new RegExp(`create table public\\.${t.name} \\(`));
+      const pgBlock = block(pg, new RegExp(`create table public\\.saibiz_${t.name} \\(`));
       const sqBlock = block(sqlite, new RegExp(`create table ${t.name} \\(`));
       for (const col of Object.keys(allCols(t))) {
         const re = new RegExp(`(^|[\\s,(])${col}\\s+[a-z]`, 'm');
@@ -29,7 +29,7 @@ describe('schema registry matches both migrations', () => {
 
   it('every user-owned table has RLS enabled with owner policies', () => {
     for (const t of TABLES) {
-      expect(pg).toContain(`'${t.name}'`); // listed in the RLS loop
+      expect(pg).toContain(`'saibiz_${t.name}'`); // listed in the RLS loop
     }
     expect(pg).toContain('user_id = auth.uid()');
     expect(pg).not.toMatch(/for delete/); // no client hard-deletes
