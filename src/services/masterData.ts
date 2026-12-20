@@ -51,11 +51,15 @@ export async function saveExpense(env: StoreEnv, v: ExpenseForm, id?: string): P
 }
 export const deleteExpense = (env: StoreEnv, id: string) => softDeleteRow(env, 'expenses', id);
 
-export async function addStockMovement(env: StoreEnv, p: { productId: string; type: 'production' | 'adjustment'; quantity: string; date: string; notes?: string }) {
+export type ManualStockType = 'opening' | 'production' | 'adjustment' | 'consumption';
+
+/** Manual stock-ledger entry. Quantities are entered as positive numbers; consumption is stored as a reduction. */
+export async function addStockMovement(env: StoreEnv, p: { productId: string; type: ManualStockType; quantity: string; date: string; notes?: string }) {
   const q = parseQtyToMilli(p.quantity);
   if (q === null || q === 0) throw new Error('Enter a valid quantity');
-  if (p.type === 'production' && q < 0) throw new Error('Production quantity cannot be negative; use an adjustment');
-  return saveRow(env, 'stock_movements', { product_id: p.productId, movement_type: p.type, quantity_milli: q, movement_date: p.date, notes: nz(p.notes) });
+  if (p.type !== 'adjustment' && q < 0) throw new Error('Enter a positive quantity. Use an adjustment to reduce stock.');
+  const signed = p.type === 'consumption' ? -q : q;
+  return saveRow(env, 'stock_movements', { product_id: p.productId, movement_type: p.type, quantity_milli: signed, movement_date: p.date, notes: nz(p.notes) });
 }
 
 export const EXPENSE_CATEGORIES = ['Raw materials', 'Transportation', 'Electricity', 'Labour', 'Machinery maintenance', 'Factory expenses', 'Other expenses'];

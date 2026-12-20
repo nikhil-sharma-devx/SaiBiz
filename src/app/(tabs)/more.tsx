@@ -9,6 +9,10 @@ import { useSession } from '@/state/session';
 
 type Item = { title: string; hint: string; icon: keyof typeof MaterialCommunityIcons.glyphMap; href: Href };
 const ITEMS: Item[] = [
+  { title: 'Purchases', hint: 'Supplier bills, ITC, returns', icon: 'cart-arrow-down', href: '/purchases' },
+  { title: 'Suppliers', hint: 'People you buy from', icon: 'truck-outline', href: '/suppliers' },
+  { title: 'Payables', hint: 'What you owe suppliers, by due date', icon: 'cash-minus', href: '/payables' },
+  { title: 'GST summary', hint: 'Output tax, input tax credit, net position', icon: 'percent-outline', href: '/gst' },
   { title: 'Payments', hint: 'Receivables, payments received, overdue', icon: 'cash-multiple', href: '/payments' },
   { title: 'Customer ledger', hint: 'Statements by customer and period', icon: 'book-account-outline', href: '/ledger' },
   { title: 'Reports', hint: 'Sales, GST, products, customers', icon: 'chart-box-outline', href: '/reports' },
