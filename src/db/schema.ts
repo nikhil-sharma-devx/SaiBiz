@@ -79,8 +79,39 @@ export const TABLES: TableDef[] = [
   }),
   t('stock_movements', 2, {
     product_id: 'text', movement_type: 'text', quantity_milli: 'int', movement_date: 'text',
-    invoice_id: 'text', notes: 'text',
+    invoice_id: 'text', purchase_id: 'text', notes: 'text',
   }),
+  t('suppliers', 1, {
+    name: 'text', contact_person: 'text', phone: 'text', alt_phone: 'text', email: 'text', address: 'text', city: 'text',
+    district: 'text', state: 'text', state_code: 'text', pin_code: 'text', country: 'text', gstin: 'text', pan: 'text',
+    registration_type: 'text', bank_name: 'text', bank_account_holder: 'text', bank_account_number: 'text', bank_ifsc: 'text',
+    bank_branch: 'text', notes: 'text', archived: 'bool',
+  }),
+  t('purchases', 2, {
+    supplier_id: 'text', supplier_name: 'text', supplier_gstin: 'text', supplier_state_code: 'text', supplier_registration_type: 'text',
+    supplier_invoice_no: 'text', purchase_date: 'text', due_date: 'text', purchase_type: 'text', place_of_supply_state_code: 'text',
+    supply_type: 'text', status: 'text', payment_method: 'text', notes: 'text',
+    gross_paise: 'int', discount_paise: 'int', taxable_paise: 'int', cgst_paise: 'int', sgst_paise: 'int', igst_paise: 'int',
+    other_charges_paise: 'int', round_off_paise: 'int', grand_total_paise: 'int',
+    itc_eligible_paise: 'int', itc_ineligible_paise: 'int', itc_pending_paise: 'int',
+    itc_claim_status: 'text', itc_claim_period: 'text', reconciliation_status: 'text',
+    finalized_at: 'text', cancelled_at: 'text', cancel_reason: 'text', archived: 'bool',
+  }),
+  t('purchase_items', 3, {
+    purchase_id: 'text', position: 'int', product_id: 'text', name: 'text', description: 'text', hsn: 'text', uom: 'text',
+    quantity_milli: 'int', rate_paise: 'int', discount_paise: 'int', tax_category: 'text', gst_rate_bp: 'int',
+    cgst_bp: 'int', sgst_bp: 'int', igst_bp: 'int', gross_paise: 'int', taxable_paise: 'int', cgst_paise: 'int',
+    sgst_paise: 'int', igst_paise: 'int', line_total_paise: 'int', itc_status: 'text', itc_reason: 'text',
+  }),
+  t('purchase_payments', 3, {
+    purchase_id: 'text', supplier_id: 'text', payment_date: 'text', amount_paise: 'int', method: 'text', reference: 'text', notes: 'text',
+  }),
+  t('purchase_returns', 3, {
+    purchase_id: 'text', supplier_id: 'text', return_date: 'text', credit_note_no: 'text', reason: 'text',
+    taxable_paise: 'int', cgst_paise: 'int', sgst_paise: 'int', igst_paise: 'int', total_paise: 'int',
+    itc_reversal_paise: 'int', items: 'json',
+  }),
+  t('purchase_audit_logs', 3, { purchase_id: 'text', action: 'text', details: 'json' }),
   t('app_settings', 1, { key: 'text', value: 'json' }),
 ];
 

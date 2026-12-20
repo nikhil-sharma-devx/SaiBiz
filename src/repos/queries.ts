@@ -274,16 +274,24 @@ export const expenseByCategory = async (db: Db, r: ReportRange) =>
   (await db.all<Row>(`SELECT category, COUNT(*) cnt, SUM(amount_paise) total FROM expenses WHERE deleted_at IS NULL AND expense_date >= ? AND expense_date <= ? GROUP BY category ORDER BY total DESC`, [r.from, r.to]))
     .map((x) => ({ category: x.category as string, count: Number(x.cnt), total: Number(x.total) }));
 
+/** Auditable stock ledger totals per tracked product. Available = opening + production + purchases + returns +/- adjustments - sales - consumption. */
 export async function stockLevels(db: Db) {
+  const sum = (types: string[]) => `COALESCE(SUM(CASE WHEN m.movement_type IN (${types.map((x) => `'${x}'`).join(',')}) THEN m.quantity_milli END),0)`;
   const rows = await db.all<Row>(
     `SELECT p.id, p.name, p.uom,
-            COALESCE(SUM(CASE WHEN m.movement_type='production' THEN m.quantity_milli END),0) produced,
+            ${sum(['opening'])} opening, ${sum(['production'])} produced, ${sum(['purchase'])} purchased,
+            ${sum(['purchase_return'])} purchase_returned, ${sum(['sales_return'])} sales_returned,
             COALESCE(SUM(CASE WHEN m.movement_type='sale' THEN -m.quantity_milli END),0) sold,
-            COALESCE(SUM(CASE WHEN m.movement_type='adjustment' THEN m.quantity_milli END),0) adjusted,
-            COALESCE(SUM(m.quantity_milli),0) remaining
+            COALESCE(SUM(CASE WHEN m.movement_type='consumption' THEN -m.quantity_milli END),0) consumed,
+            ${sum(['adjustment'])} adjusted, COALESCE(SUM(m.quantity_milli),0) remaining
        FROM products p LEFT JOIN stock_movements m ON m.product_id = p.id AND m.deleted_at IS NULL
       WHERE p.deleted_at IS NULL AND p.track_inventory = 1 GROUP BY p.id ORDER BY p.name COLLATE NOCASE`);
-  return rows.map((x) => ({ id: x.id as string, name: x.name as string, uom: x.uom as string, producedMilli: Number(x.produced), soldMilli: Number(x.sold), adjustedMilli: Number(x.adjusted), remainingMilli: Number(x.remaining) }));
+  return rows.map((x) => ({
+    id: x.id as string, name: x.name as string, uom: x.uom as string,
+    openingMilli: Number(x.opening), producedMilli: Number(x.produced), purchasedMilli: Number(x.purchased),
+    purchaseReturnedMilli: Number(x.purchase_returned), salesReturnedMilli: Number(x.sales_returned),
+    soldMilli: Number(x.sold), consumedMilli: Number(x.consumed), adjustedMilli: Number(x.adjusted), remainingMilli: Number(x.remaining),
+  }));
 }
 
 // ------------------------------------------------------------------ global search

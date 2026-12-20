@@ -54,6 +54,24 @@ export class FakeCloud {
       const parent = this.t('invoices').get(row.invoice_id as string);
       if (parent && parent.status !== 'draft') return { kind: 'rejected', code: 'P0001', message: 'Items of an issued invoice are immutable' };
     }
+    // Mirrors of the purchase triggers / unique index.
+    if (table === 'purchases' && row.status === 'finalized' && row.supplier_invoice_no && row.supplier_id) {
+      for (const o of rows.values()) {
+        if (o.id !== id && o.user_id === userId && o.supplier_id === row.supplier_id && o.supplier_invoice_no === row.supplier_invoice_no && o.status === 'finalized' && !o.deleted_at) {
+          return { kind: 'rejected', code: '23505', message: 'duplicate key value violates saibiz_purchases_supplier_bill_uq' };
+        }
+      }
+    }
+    if (table === 'purchase_items' && existing) {
+      const parent = this.t('purchases').get(row.purchase_id as string);
+      if (parent && parent.status !== 'draft') {
+        const frozen = ['product_id', 'name', 'quantity_milli', 'rate_paise', 'discount_paise', 'gst_rate_bp', 'taxable_paise', 'cgst_paise', 'sgst_paise', 'igst_paise', 'line_total_paise', 'deleted_at'];
+        if (frozen.some((k) => (existing[k] ?? null) !== (row[k] ?? null))) return { kind: 'rejected', code: 'P0001', message: 'Items of a finalized purchase are immutable' };
+      }
+    }
+    if (table === 'purchases' && existing && existing.status !== 'draft' && existing.grand_total_paise !== row.grand_total_paise) {
+      return { kind: 'rejected', code: 'P0001', message: 'Finalized purchases are immutable' };
+    }
     let result: PushResult;
     if (!existing) {
       if (base !== 0) result = { kind: 'stale', row: null };

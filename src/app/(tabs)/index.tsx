@@ -8,6 +8,8 @@ import { useDbQuery, dmy } from '@/ui/hooks';
 import { dashboardStats } from '@/repos/queries';
 import { useSession } from '@/state/session';
 import { formatINR } from '@/domain/money';
+import { gstPosition, listPurchases, payablesSummary } from '@/repos/purchaseQueries';
+import { resolveRange } from '@/export/dateRanges';
 
 function Stat({ label, value, tone }: { label: string; value: React.ReactNode; tone?: string }) {
   return (
@@ -23,19 +25,48 @@ function Stat({ label, value, tone }: { label: string; value: React.ReactNode; t
 export default function Dashboard() {
   const router = useRouter();
   const sync = useSession((s) => s.sync);
+  const email = useSession((s) => s.email);
   const { data: s, loading } = useDbQuery((db) => dashboardStats(db));
+  const { data: b } = useDbQuery(async (db) => {
+    const today = new Date().toISOString().slice(0, 10);
+    const range = resolveRange('this_month', today);
+    const bills = await listPurchases(db, { range, today });
+    return {
+      count: bills.length, purchasedPaise: bills.reduce((a, x) => a + Number(x.grand_total_paise), 0),
+      pay: await payablesSummary(db, today), gst: await gstPosition(db, range),
+    };
+  });
+  const hour = new Date().getHours();
+  const hello = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+  const who = email ? email.split('@')[0] : '';
+  const syncLine = !sync.online ? 'Offline: saved on this phone' : s && s.pendingSync > 0 ? `${s.pendingSync} waiting to sync` : 'All changes backed up';
 
   if (!s) return <Screen><Loading /></Screen>;
   const max = Math.max(...s.monthly.map((m) => m.totalPaise), 1);
 
+  const insights: string[] = [];
+  if (s.overdueCount > 0) insights.push(`${s.overdueCount} customer invoice${s.overdueCount > 1 ? 's are' : ' is'} overdue. Send a reminder from Payments.`);
+  if (b && b.pay.overdueBills.length > 0) insights.push(`${b.pay.overdueBills.length} supplier bill${b.pay.overdueBills.length > 1 ? 's are' : ' is'} overdue for payment.`);
+  if (b && b.gst.input.pending.totalPaise > 0) insights.push(`${formatINR(b.gst.input.pending.totalPaise, false)} of purchase GST this month is still pending verification as ITC.`);
+
   return (
     <Screen>
+      <Row style={{ marginBottom: spacing.md, justifyContent: 'space-between' }}>
+        <View style={{ flex: 1 }}>
+          <Text variant="titleMedium" style={{ color: colors.navy, fontWeight: '700' }}>{hello}{who ? `, ${who}` : ''}</Text>
+          <Text style={{ color: colors.muted, fontSize: 12 }}>{syncLine}</Text>
+        </View>
+      </Row>
       <Row style={{ marginBottom: spacing.md }}>
         <Button mode="contained" icon="plus" onPress={() => router.push('/invoice/new')} style={{ flex: 1 }} contentStyle={{ height: 52 }} labelStyle={{ fontSize: 16 }}>Create invoice</Button>
       </Row>
       <Row style={{ marginBottom: spacing.md }}>
         <Button mode="outlined" icon="account-group-outline" onPress={() => router.push('/(tabs)/customers')} style={{ flex: 1 }}>Customers</Button>
         <Button mode="outlined" icon="export-variant" onPress={() => router.push('/export')} style={{ flex: 1 }}>Export</Button>
+      </Row>
+      <Row style={{ marginBottom: spacing.md }}>
+        <Button mode="outlined" icon="cart-arrow-down" onPress={() => router.push('/purchase-edit')} style={{ flex: 1 }}>New purchase</Button>
+        <Button mode="outlined" icon="truck-outline" onPress={() => router.push('/suppliers')} style={{ flex: 1 }}>Suppliers</Button>
       </Row>
 
       {s.totalInvoices === 0 && !loading ? (
@@ -50,8 +81,18 @@ export default function Dashboard() {
         <Stat label="Total billed" value={formatINR(s.billedPaise, false)} />
         <Stat label="Taxable amount" value={formatINR(s.taxablePaise, false)} />
         <Stat label="GST collected" value={formatINR(s.gstPaise, false)} />
-        <Stat label="Pending payments" value={formatINR(s.pendingPaise, false)} tone={s.pendingPaise ? colors.orange : colors.green} />
+        <Stat label="Receivables (customers owe you)" value={formatINR(s.pendingPaise, false)} tone={s.pendingPaise ? colors.orange : colors.green} />
+        <Stat label={`Purchases this month (${b?.count ?? 0})`} value={formatINR(b?.purchasedPaise ?? 0, false)} />
+        <Stat label="Payables (you owe suppliers)" value={formatINR(b?.pay.outstandingPaise ?? 0, false)} tone={b?.pay.outstandingPaise ? colors.red : colors.green} />
+        <Stat label="Indicative GST position" value={b ? formatINR(Math.abs(b.gst.netPositionPaise), false) : '-'} tone={b && b.gst.netPositionPaise > 0 ? colors.red : colors.green} />
       </View>
+      {b ? <Text onPress={() => router.push('/gst')} style={{ color: colors.navy, marginTop: 6 }}>{b.gst.netPositionPaise >= 0 ? 'Payable' : 'Excess credit'} this month, indicative only. Tap for the GST summary.</Text> : null}
+      {insights.length > 0 ? (
+        <Card style={{ marginTop: spacing.md }}>
+          <Text variant="titleSmall" style={{ color: colors.navy, marginBottom: 6 }}>Needs attention</Text>
+          {insights.map((i) => <Text key={i} style={{ marginBottom: 4 }}>• {i}</Text>)}
+        </Card>
+      ) : null}
 
       <Card style={{ marginTop: spacing.md }}>
         <Text variant="titleSmall" style={{ color: colors.navy, marginBottom: 8 }}>Payment status</Text>
