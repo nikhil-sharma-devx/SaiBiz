@@ -1,7 +1,7 @@
 import { getRow, restoreRow, saveRow, type Plain, type StoreEnv } from '@/db/rowStore';
 import type { Row } from '@/db/types';
 import { parseQtyToMilli, parseRupeesToPaise } from '@/domain/money';
-import { PAYMENT_TYPES, productionCostPaise, type PaymentType } from '@/domain/labourLedger';
+import { PAYMENT_TYPES, productionCostPaise, isLoadingActivity, type Activity, type PaymentType } from '@/domain/labourLedger';
 import { getOpsSettings } from './opsSettings';
 import { ensureTracked, StockError, syncSourcedMovement } from './stockService';
 
@@ -18,7 +18,15 @@ const hhmm = /^([01]\d|2[0-3]):[0-5]\d$/;
 const needDate = (d: string) => { if (!isoDate.test(d)) throw new LabourError('Pick a valid date'); };
 
 // ------------------------------------------------------------------ groups
-export interface GroupInput { name: string; contactPerson?: string; phone?: string; defaultRate: string; unit: string; workCategory?: string; joinedDate?: string; isActive?: boolean; notes?: string }
+export interface GroupInput {
+  name: string; contactPerson?: string; phone?: string; defaultRate: string; unit: string; workCategory?: string; joinedDate?: string; isActive?: boolean; notes?: string;
+  /** How many bricks one brick rate covers: 1 (per brick) or 1000 (per 1000 bricks). Default 1. */
+  ratePer?: number;
+  /** Optional separate rate for loading / unloading work, ₹ per `loadingUnit` (per `loadingRatePer` of them). */
+  loadingRate?: string;
+  loadingRatePer?: number;
+  loadingUnit?: string;
+}
 
 export async function saveGroup(env: StoreEnv, v: GroupInput, id?: string): Promise<Plain> {
   if (!v.name.trim()) throw new LabourError('Enter the group or contractor name');
@@ -26,9 +34,16 @@ export async function saveGroup(env: StoreEnv, v: GroupInput, id?: string): Prom
   if (rate === null || rate < 0) throw new LabourError('Enter a valid rate per unit');
   if (!v.unit.trim()) throw new LabourError('Enter the production unit (brick, piece, kg…)');
   if (v.joinedDate && !isoDate.test(v.joinedDate)) throw new LabourError('Joining date is invalid');
+  const ratePer = v.ratePer ?? 1;
+  if (!Number.isInteger(ratePer) || ratePer < 1) throw new LabourError('The rate basis must be 1 or 1000 units');
+  const loadingRate = v.loadingRate?.trim() ? parseRupeesToPaise(v.loadingRate) : 0;
+  if (loadingRate === null || loadingRate < 0) throw new LabourError('Enter a valid loading / unloading rate');
+  const loadingRatePer = v.loadingRatePer ?? 1;
+  if (!Number.isInteger(loadingRatePer) || loadingRatePer < 1) throw new LabourError('The loading rate basis must be a whole number');
   return saveRow(env, 'labour_groups', {
     id, name: v.name.trim(), contact_person: nz(v.contactPerson), phone: nz(v.phone), default_rate_paise: rate, unit: v.unit.trim(),
     work_category: nz(v.workCategory), joined_date: nz(v.joinedDate), is_active: v.isActive ?? true, notes: nz(v.notes),
+    rate_per: ratePer, loading_rate_paise: loadingRate, loading_rate_per: loadingRatePer, loading_unit: nz(v.loadingUnit),
   });
 }
 
@@ -130,6 +145,10 @@ export interface ProductionInput {
   endTime?: string;
   shift?: string;
   notes?: string;
+  /** Loading groups: 'loading' (default) or 'unloading'. Brick-making groups are always 'production'. */
+  activity?: Activity;
+  /** Loading groups: the transport trip this work was for (information only). */
+  tripId?: string | null;
 }
 
 export async function saveProduction(env: StoreEnv, p: ProductionInput): Promise<Plain> {
@@ -144,9 +163,23 @@ export async function saveProduction(env: StoreEnv, p: ProductionInput): Promise
     const group = await requireGroup(env, p.groupId);
     const existing = p.id ? await getRow(env.db, 'production_entries', p.id) : null;
     if (p.id && (!existing || existing.deleted_at)) throw new LabourError('Production entry not found');
+    const activity: Activity = (['production', 'removal', 'loading', 'unloading'] as const).includes(p.activity as Activity) ? (p.activity as Activity) : 'production';
+    const loading = isLoadingActivity(activity);
     // The rate in force is copied onto the entry: changing a group's default later never touches this one.
-    const rate = p.ratePerUnit?.trim() ? parseRupeesToPaise(p.ratePerUnit) : Number(group.default_rate_paise);
-    if (rate === null || rate <= 0) throw new LabourError('Enter the rate per unit (more than zero)');
+    // Removing bricks from the plywood is part of the brick price, so it earns nothing on its own.
+    const groupRate = loading ? Number(group.loading_rate_paise ?? 0) : Number(group.default_rate_paise);
+    const rate = activity === 'removal' ? 0 : p.ratePerUnit?.trim() ? parseRupeesToPaise(p.ratePerUnit) : groupRate;
+    if (rate === null || (activity !== 'removal' && rate <= 0)) {
+      throw new LabourError(loading ? 'Set a loading / unloading rate on the group, or enter one for this entry' : 'Enter the rate per unit (more than zero)');
+    }
+    // An existing entry of the same kind keeps the rate basis it was saved with; otherwise the group's current basis applies.
+    const sameKind = !!existing && (isLoadingActivity(existing.activity as Activity) === loading) && existing.activity !== 'removal';
+    const groupPer = Number((loading ? group.loading_rate_per : group.rate_per) ?? 1) || 1;
+    const ratePer = activity === 'removal' ? 1 : sameKind ? Number(existing!.rate_per ?? 1) || groupPer : groupPer;
+    if (p.tripId) {
+      const trip = await getRow(env.db, 'transport_trips', p.tripId);
+      if (!trip || trip.deleted_at) throw new LabourError('Transport trip not found');
+    }
 
     let labourers: number;
     if (p.labourers?.trim()) {
@@ -158,8 +191,8 @@ export async function saveProduction(env: StoreEnv, p: ProductionInput): Promise
     }
 
     let productName = nz(p.productName);
-    let unit = String(group.unit);
-    if (p.productId) {
+    let unit = loading ? String(group.loading_unit || 'Trip') : String(group.unit);
+    if (p.productId && activity === 'production') {
       const prod = await getRow(env.db, 'products', p.productId);
       if (!prod || prod.deleted_at) throw new LabourError('Product not found');
       productName = String(prod.name);
@@ -168,10 +201,12 @@ export async function saveProduction(env: StoreEnv, p: ProductionInput): Promise
 
     const row = await saveRow(env, 'production_entries', {
       id: p.id, entry_date: p.date, start_time: nz(p.startTime), end_time: nz(p.endTime), group_id: p.groupId,
-      product_id: p.productId ?? null, product_name: productName, labourers_present: labourers, quantity_milli: qty, unit,
-      rate_paise: rate, cost_paise: productionCostPaise(qty, rate), shift: nz(p.shift), notes: nz(p.notes),
+      product_id: activity === 'production' ? p.productId ?? null : null, product_name: productName, labourers_present: labourers, quantity_milli: qty, unit,
+      rate_paise: rate, rate_per: ratePer, cost_paise: productionCostPaise(qty, rate, ratePer), shift: nz(p.shift), notes: nz(p.notes),
+      activity, trip_id: loading ? p.tripId ?? null : null,
     }, { inTx: true });
-    await syncProductionStock(env, row);
+    // Only making bricks changes stock. Removing, loading and unloading move bricks that are already counted.
+    await syncProductionStock(env, activity === 'production' ? row : { ...row, product_id: null });
     return row;
   });
 }

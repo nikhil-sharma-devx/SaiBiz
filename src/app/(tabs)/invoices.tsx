@@ -49,7 +49,7 @@ export default function Invoices() {
         renderItem={({ item: r }) => (
           <Card onPress={() => router.push(r.status === 'draft' ? `/invoice/new?id=${r.id}` : `/invoice/${r.id}`)} style={{ padding: spacing.md }}>
             <Row style={{ justifyContent: 'space-between' }}>
-              <Text style={{ ...typo.body, fontWeight: '700' }}>{r.invoice_number ?? 'Draft'}</Text>
+              <Text numberOfLines={1} style={{ ...typo.body, fontWeight: '700', flex: 1 }}>{r.invoice_number ?? 'Draft'}</Text>
               <Money paise={r.grand_total_paise} bold />
             </Row>
             <Text numberOfLines={1} style={{ marginTop: 2 }}>{r.buyer_name}{r.buyer_id_number ? ` · ${r.buyer_id_number}` : ''}</Text>
