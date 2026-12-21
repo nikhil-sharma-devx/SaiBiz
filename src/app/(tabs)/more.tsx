@@ -18,6 +18,7 @@ const SECTIONS: Section[] = [
     { title: 'Payments', subtitle: 'Money received from customers', icon: 'cash-multiple', href: '/payments' },
     { title: 'Customer ledger', subtitle: 'Balance and history per customer', icon: 'book-account-outline', href: '/ledger' },
     { title: 'Purchases', subtitle: 'Supplier bills you have entered', icon: 'cart-arrow-down', href: '/purchases' },
+    { title: 'Money to pay', subtitle: 'Everything due: bills, transport, wages', icon: 'clipboard-list-outline', href: '/money-to-pay' },
     { title: 'Payables', subtitle: 'What you owe suppliers', icon: 'cash-minus', href: '/payables' },
     { title: 'Suppliers', subtitle: 'Your supplier list', icon: 'truck-outline', href: '/suppliers' },
     { title: 'Expenses', subtitle: 'Day-to-day business costs', icon: 'receipt-text-outline', href: '/expenses' },
