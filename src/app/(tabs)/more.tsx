@@ -19,7 +19,7 @@ const ITEMS: Item[] = [
   { title: 'Export Center', icon: 'export-variant', href: '/export' },
   { title: 'Expenses', icon: 'receipt-text-outline', href: '/expenses' },
   { title: 'Inventory', icon: 'warehouse', href: '/inventory' },
-  { title: 'Labour payments', icon: 'account-hard-hat', href: '/labour' },
+  { title: 'Labour & production', icon: 'account-hard-hat', href: '/labour' },
   { title: 'Business profile', icon: 'domain', href: '/profile' },
   { title: 'Invoice numbering', icon: 'numeric', href: '/numbering' },
   { title: 'Sync & backup', icon: 'cloud-sync-outline', href: '/sync' },
