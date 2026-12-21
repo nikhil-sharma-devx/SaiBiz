@@ -61,3 +61,22 @@ describe('invoice form', () => {
     expect(back.discount).toBe('100.00');
   });
 });
+
+describe('IGST option and manual CGST/SGST on the form', () => {
+  const line = (over = {}) => ({ key: 'new-1', productId: null, name: 'Bricks', description: '', hsn: '', uom: 'Pcs', quantity: '100', rate: '10', tax_category: 'taxable' as const, gst_rate: '18', cgst_rate: '', sgst_rate: '', ...over });
+
+  it('IGST override beats a same-state buyer; auto follows the state', () => {
+    expect(liveCalc([line()], '', '', '08', '08', '').supply).toBe('intra');
+    expect(liveCalc([line()], '', '', '08', '08', '', 'inter')).toMatchObject({ supply: 'inter', totals: { igstPaise: 18_000, cgstPaise: 0 } });
+    expect(liveCalc([line()], '', '', '08', '27', '', 'intra').supply).toBe('intra');
+  });
+
+  it('manual CGST/SGST rates change the split live and print their real rates on the PDF', () => {
+    const calc = liveCalc([line({ cgst_rate: '6', sgst_rate: '3' })], '', '', '08', '08', '');
+    expect(calc.totals).toMatchObject({ cgstPaise: 6_000, sgstPaise: 3_000 });
+    const input = formToInput({ ...form(), items: [line({ cgst_rate: '6', sgst_rate: '3' })] }, 'co');
+    const html = buildInvoiceBody(previewFull(input, { state_code: '08', name: 'Co' }, 'INV/1'), 'original');
+    expect(html).toContain('CGST @ 6%');
+    expect(html).toContain('SGST @ 3%');
+  });
+});

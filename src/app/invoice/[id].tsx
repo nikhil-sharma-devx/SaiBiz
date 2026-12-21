@@ -9,7 +9,7 @@ import { confirm, dmy, todayIso, useAction, useDbQuery } from '@/ui/hooks';
 import { notify } from '@/ui/notify';
 import { useSession } from '@/state/session';
 import { usePreview } from '@/state/preview';
-import { cancelInvoice, duplicateInvoice, getInvoiceFull, renumberUnsyncedInvoice, setArchived, voidPayment } from '@/services/invoiceService';
+import { cancelInvoice, deleteCancelledInvoice, duplicateInvoice, getInvoiceFull, renumberUnsyncedInvoice, setArchived, voidPayment } from '@/services/invoiceService';
 import { getRow } from '@/db/rowStore';
 import { buildInvoiceBody, wrapDocument, type CopyKind } from '@/export/invoiceHtml';
 import { generateInvoicePdfs, generateInvoiceXlsx, invoiceMessage } from '@/export/actions';
@@ -80,7 +80,12 @@ export default function InvoiceDetail() {
 
   const doCancel = async () => {
     const ok = await run(() => cancelInvoice(env, id, reason));
-    if (ok !== undefined) { setCancelOpen(false); setReason(''); }
+    if (ok) { setCancelOpen(false); setReason(''); notify('Invoice cancelled'); }
+  };
+  const doDelete = async () => {
+    if (!(await confirm('Delete this cancelled invoice?', 'It is removed from your lists and reports. The deletion is recorded in the audit trail.', 'Delete', true))) return;
+    const ok = await run(() => deleteCancelledInvoice(env, id));
+    if (ok) { notify('Invoice deleted'); router.back(); }
   };
   const duplicate = async () => {
     const newId = await run(() => duplicateInvoice(env, id, todayIso()));
@@ -181,7 +186,8 @@ export default function InvoiceDetail() {
         <Button mode="outlined" icon="content-copy" onPress={duplicate}>Duplicate as new draft</Button>
         <Button mode="outlined" icon="archive-outline" onPress={() => run(() => setArchived(env, id, !inv.archived))}>{inv.archived ? 'Unarchive' : 'Archive'}</Button>
         {issued ? <Button mode="outlined" icon="cancel" textColor={colors.red} onPress={() => setCancelOpen(true)}>Cancel invoice…</Button> : null}
-        <Text style={{ color: colors.muted, fontSize: 12 }}>Issued invoices are locked. To correct one, cancel it (with a reason) and issue a corrected invoice, or duplicate it as a draft.</Text>
+        {inv.status === 'cancelled' ? <Button mode="outlined" icon="delete-outline" textColor={colors.red} onPress={() => void doDelete()}>Delete cancelled invoice</Button> : null}
+        <Text style={{ color: colors.muted, fontSize: 12 }}>Issued invoices are locked. To correct one, cancel it (with a reason) and issue a corrected invoice, or duplicate it as a draft. A cancelled invoice can then be deleted.</Text>
       </SectionCard>
 
       <SectionCard title="Audit trail" collapsible initiallyOpen={false}>

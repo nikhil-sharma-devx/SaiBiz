@@ -56,7 +56,7 @@ export const TABLES: TableDef[] = [
     discount_paise: 'int', taxable_paise: 'int', cgst_paise: 'int', sgst_paise: 'int', igst_paise: 'int',
     other_charges_paise: 'int', other_charges_label: 'text', round_off_paise: 'int',
     grand_total_paise: 'int', amount_in_words: 'text', notes: 'text', issued_at: 'text',
-    cancelled_at: 'text', cancel_reason: 'text', archived: 'bool', duplicated_from_id: 'text',
+    cancelled_at: 'text', cancel_reason: 'text', archived: 'bool', duplicated_from_id: 'text', supply_mode: 'text',
   }),
   t('invoice_items', 3, {
     invoice_id: 'text', position: 'int', product_id: 'text', name: 'text', description: 'text', hsn: 'text',
@@ -112,6 +112,13 @@ export const TABLES: TableDef[] = [
     itc_reversal_paise: 'int', items: 'json',
   }),
   t('purchase_audit_logs', 3, { purchase_id: 'text', action: 'text', details: 'json' }),
+  t('labourers', 1, {
+    name: 'text', phone: 'text', rate_per_brick_paise: 'int', notes: 'text', archived: 'bool',
+  }),
+  t('labour_entries', 2, {
+    labourer_id: 'text', entry_date: 'text', entry_type: 'text', bricks: 'int', rate_paise: 'int',
+    amount_paise: 'int', method: 'text', notes: 'text',
+  }),
   t('app_settings', 1, { key: 'text', value: 'json' }),
 ];
 

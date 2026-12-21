@@ -19,6 +19,21 @@ export interface ItemInput {
   ratePaise: number;
   taxCategory: TaxCategory;
   gstRateBp: number;
+  /** Manual CGST / SGST rates (bp) for a same-state supply. null/undefined = standard half-and-half split. */
+  cgstBp?: number | null;
+  sgstBp?: number | null;
+}
+
+export type SupplyMode = 'auto' | 'intra' | 'inter';
+
+/** The manual split stored on a saved item, or nulls when it is just the standard half-and-half split. */
+export function customSplitOf(it: { tax_category: unknown; gst_rate_bp: unknown; cgst_bp: unknown; sgst_bp: unknown; igst_bp: unknown }): { cgstBp: number | null; sgstBp: number | null } {
+  const rate = Number(it.gst_rate_bp);
+  const c = Number(it.cgst_bp);
+  const sg = Number(it.sgst_bp);
+  if (it.tax_category !== 'taxable' || Number(it.igst_bp) > 0 || (c === 0 && sg === 0)) return { cgstBp: null, sgstBp: null };
+  const half = Math.floor(rate / 2);
+  return c === half && sg === rate - half && c + sg === rate ? { cgstBp: null, sgstBp: null } : { cgstBp: c, sgstBp: sg };
 }
 
 export interface InvoiceInput {
@@ -42,6 +57,8 @@ export interface InvoiceInput {
   challanNo?: string;
   ewayBillNo?: string;
   reverseCharge?: boolean;
+  /** auto = decided by buyer state; intra = force CGST + SGST; inter = force IGST. */
+  supplyMode?: SupplyMode;
   items: ItemInput[];
   discountPaise?: number;
   otherChargesPaise?: number;
@@ -76,13 +93,15 @@ export function validateInvoiceInput(i: InvoiceInput, forIssue: boolean): string
 
 function compute(i: InvoiceInput, companyStateCode: string) {
   const stateCode = i.buyerStateCode || (i.buyerIdType === 'gstin' && i.buyerIdNumber ? stateCodeFromGstin(i.buyerIdNumber) : null);
-  const supply = determineSupplyType(companyStateCode, stateCode);
+  const mode = i.supplyMode ?? 'auto';
+  const supply = mode === 'auto' ? determineSupplyType(companyStateCode, stateCode) : mode;
   const calc = calculateInvoice({
     supply,
     discountPaise: i.discountPaise ?? 0,
     otherChargesPaise: i.otherChargesPaise ?? 0,
     lines: i.items.map((it) => ({
       quantityMilli: it.quantityMilli, ratePaise: it.ratePaise, gstRateBp: it.gstRateBp, taxCategory: it.taxCategory,
+      cgstBpOverride: it.cgstBp ?? null, sgstBpOverride: it.sgstBp ?? null,
     })),
   });
   return { supply, calc, stateCode };
@@ -158,6 +177,7 @@ async function writeInvoice(env: StoreEnv, i: InvoiceInput, status: 'draft' | 'i
       eway_bill_no: i.ewayBillNo || null,
       reverse_charge: !!i.reverseCharge,
       supply_type: supply,
+      supply_mode: i.supplyMode ?? 'auto',
       buyer_name: i.buyerName.trim(),
       buyer_address: i.buyerAddress || null,
       buyer_id_type: i.buyerIdType,
@@ -195,7 +215,7 @@ async function writeInvoice(env: StoreEnv, i: InvoiceInput, status: 'draft' | 'i
       const row = await saveRow(env, 'invoice_items', {
         id: it.id, invoice_id: invoiceId, position: n, product_id: it.productId ?? null, name: it.name.trim(),
         description: it.description || null, hsn: it.hsn || null, uom: it.uom, quantity_milli: it.quantityMilli,
-        rate_paise: it.ratePaise, tax_category: it.taxCategory, gst_rate_bp: it.taxCategory === 'taxable' ? it.gstRateBp : 0,
+        rate_paise: it.ratePaise, tax_category: it.taxCategory, gst_rate_bp: it.taxCategory === 'taxable' ? (l.cgstBp + l.sgstBp + l.igstBp) : 0,
         cgst_bp: l.cgstBp, sgst_bp: l.sgstBp, igst_bp: l.igstBp, gross_paise: l.grossPaise, discount_paise: l.discountPaise,
         taxable_paise: l.taxablePaise, cgst_paise: l.cgstPaise, sgst_paise: l.sgstPaise, igst_paise: l.igstPaise,
         line_total_paise: l.totalPaise, deleted_at: null,
@@ -214,8 +234,8 @@ async function writeInvoice(env: StoreEnv, i: InvoiceInput, status: 'draft' | 'i
       }, { inTx: true });
     }
 
-    // Optional inventory: only when the owner enabled it AND the product opts in.
-    if (status === 'issued' && company.inventory_enabled) {
+    // Inventory: issuing deducts stock for every item whose product tracks stock.
+    if (status === 'issued') {
       for (const it of i.items) {
         if (!it.productId) continue;
         const prod = await getRow(env.db, 'products', it.productId);
@@ -238,7 +258,7 @@ async function writeInvoice(env: StoreEnv, i: InvoiceInput, status: 'draft' | 'i
 export const saveDraft = (env: StoreEnv, i: InvoiceInput) => writeInvoice(env, i, 'draft');
 export const issueInvoice = (env: StoreEnv, i: InvoiceInput) => writeInvoice(env, i, 'issued');
 
-export async function cancelInvoice(env: StoreEnv, id: string, reason: string): Promise<void> {
+export async function cancelInvoice(env: StoreEnv, id: string, reason: string): Promise<true> {
   if (!reason.trim()) throw new InvoiceError('A cancellation reason is required');
   await env.db.transaction(async () => {
     const inv = await getRow(env.db, 'invoices', id);
@@ -251,9 +271,29 @@ export async function cancelInvoice(env: StoreEnv, id: string, reason: string): 
     for (const m of moves) await saveRow(env, 'stock_movements', { id: m.id, deleted_at: env.clock.now() }, { inTx: true });
     await audit(env, id, 'cancelled', { reason: reason.trim() });
   });
+  return true;
 }
 
-export async function deleteDraft(env: StoreEnv, id: string): Promise<void> {
+/**
+ * Remove a CANCELLED invoice from the books. Issued invoices must be cancelled first (GST: an issued
+ * number may never silently disappear). Only the invoice row is soft-deleted; its items stay for the audit trail.
+ */
+export async function deleteCancelledInvoice(env: StoreEnv, id: string): Promise<true> {
+  await env.db.transaction(async () => {
+    const inv = await getRow(env.db, 'invoices', id);
+    if (!inv || inv.deleted_at) throw new InvoiceError('Invoice not found');
+    if (inv.status === 'draft') throw new InvoiceError('Use delete draft for drafts');
+    if (inv.status !== 'cancelled') throw new InvoiceError('Cancel the invoice first, then it can be deleted');
+    const now = env.clock.now();
+    const pays = await env.db.all<Row>(`SELECT id FROM invoice_payments WHERE invoice_id=? AND deleted_at IS NULL`, [id]);
+    for (const p of pays) await saveRow(env, 'invoice_payments', { id: p.id, deleted_at: now }, { inTx: true });
+    await saveRow(env, 'invoices', { id, deleted_at: now }, { inTx: true });
+    await audit(env, id, 'invoice_deleted', { number: inv.invoice_number });
+  });
+  return true;
+}
+
+export async function deleteDraft(env: StoreEnv, id: string): Promise<true> {
   await env.db.transaction(async () => {
     const inv = await getRow(env.db, 'invoices', id);
     if (!inv) return;
@@ -266,6 +306,7 @@ export async function deleteDraft(env: StoreEnv, id: string): Promise<void> {
     await saveRow(env, 'invoices', { id, deleted_at: now }, { inTx: true });
     await audit(env, id, 'draft_deleted');
   });
+  return true;
 }
 
 export async function setArchived(env: StoreEnv, id: string, archived: boolean): Promise<void> {
@@ -295,6 +336,7 @@ export async function duplicateInvoice(env: StoreEnv, id: string, today: string)
     invoiceDate: today,
     paymentType: inv.payment_type as 'cash' | 'credit',
     reverseCharge: !!inv.reverse_charge,
+    supplyMode: ((inv.supply_mode as SupplyMode) ?? 'auto'),
     discountPaise: inv.discount_paise as number,
     otherChargesPaise: inv.other_charges_paise as number,
     otherChargesLabel: (inv.other_charges_label as string) ?? undefined,
@@ -303,6 +345,7 @@ export async function duplicateInvoice(env: StoreEnv, id: string, today: string)
       productId: it.product_id as string | null, name: it.name as string, description: (it.description as string) ?? undefined,
       hsn: (it.hsn as string) ?? undefined, uom: it.uom as string, quantityMilli: it.quantity_milli as number,
       ratePaise: it.rate_paise as number, taxCategory: it.tax_category as TaxCategory, gstRateBp: it.gst_rate_bp as number,
+      ...customSplitOf(it as never),
     })),
   });
 }

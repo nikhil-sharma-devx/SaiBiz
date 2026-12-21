@@ -14,6 +14,13 @@ export interface LineInput {
   /** Combined GST rate in basis points (18% = 1800). Ignored (treated 0) for zero_rated/exempt. */
   gstRateBp: RateBp;
   taxCategory?: TaxCategory;
+  /**
+   * Optional manual CGST / SGST rates (basis points) for same-state supplies. When either is given the
+   * other defaults to the remainder of `gstRateBp`; when both are given the line's tax rate is their sum.
+   * Ignored for inter-state (IGST) supplies and for zero-rated / exempt lines.
+   */
+  cgstBpOverride?: RateBp | null;
+  sgstBpOverride?: RateBp | null;
 }
 
 export interface InvoiceCalcInput {
@@ -87,6 +94,17 @@ export function allocateProRata(total: Paise, weights: number[]): Paise[] {
   return base;
 }
 
+/** Default split, or the user's manual CGST/SGST rates for a same-state taxable line. */
+function splitLineRate(l: LineInput, rate: RateBp, category: TaxCategory, supply: SupplyType) {
+  const hasC = l.cgstBpOverride != null;
+  const hasS = l.sgstBpOverride != null;
+  if (supply !== 'intra' || category !== 'taxable' || (!hasC && !hasS)) return splitGstRate(rate, supply);
+  const c = hasC ? l.cgstBpOverride! : Math.max(rate - l.sgstBpOverride!, 0);
+  const sg = hasS ? l.sgstBpOverride! : Math.max(rate - c, 0);
+  if (!Number.isInteger(c) || !Number.isInteger(sg) || c < 0 || sg < 0 || c + sg > 10000) throw new Error(`Invalid CGST/SGST rate: ${c}/${sg}`);
+  return { cgstBp: c, sgstBp: sg, igstBp: 0 };
+}
+
 export function calculateInvoice(input: InvoiceCalcInput): InvoiceCalcResult {
   const discount = input.discountPaise ?? 0;
   const other = input.otherChargesPaise ?? 0;
@@ -104,7 +122,7 @@ export function calculateInvoice(input: InvoiceCalcInput): InvoiceCalcResult {
     const taxable = grosses[i]! - discounts[i]!;
     const category = l.taxCategory ?? 'taxable';
     const rate = category === 'taxable' ? l.gstRateBp : 0;
-    const { cgstBp, sgstBp, igstBp } = splitGstRate(rate, input.supply);
+    const { cgstBp, sgstBp, igstBp } = splitLineRate(l, rate, category, input.supply);
     const cgst = roundDiv(taxable * cgstBp, 10000);
     const sgst = roundDiv(taxable * sgstBp, 10000);
     const igst = roundDiv(taxable * igstBp, 10000);

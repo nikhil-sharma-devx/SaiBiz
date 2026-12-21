@@ -15,10 +15,10 @@ import { useSession } from '@/state/session';
 import { usePreview } from '@/state/preview';
 import { customerSchema, invoiceFormSchema, type CustomerForm, type InvoiceFormValues, type ItemForm } from '@/validation/schemas';
 import { formToInput, fullToForm, liveCalc, previewFull } from '@/services/invoiceForm';
-import { getInvoiceFull, issueInvoice, saveDraft } from '@/services/invoiceService';
+import { deleteDraft, getInvoiceFull, issueInvoice, saveDraft } from '@/services/invoiceService';
 import { getNumberingState, type NumberingState } from '@/services/numbering';
 import { saveCustomer } from '@/services/masterData';
-import { listCustomers, listProducts } from '@/repos/queries';
+import { listCustomers, listProducts, stockLevels } from '@/repos/queries';
 import { getRow } from '@/db/rowStore';
 import { bpToPercent, formatINR, milliToDecimal, paiseToDecimal } from '@/domain/money';
 import { buildInvoiceBody, wrapDocument } from '@/export/invoiceHtml';
@@ -38,14 +38,15 @@ export default function InvoiceEditor() {
     company: await getRow(db, 'companies', companyId),
     customers: await listCustomers(db),
     products: await listProducts(db, '', true),
+    stock: new Map((await stockLevels(db)).map((s) => [s.id, s.remainingMilli])),
   }), [companyId]);
 
-  const blankItem = (uom = 'Pcs', gst = ''): ItemForm => ({ key: newKey(), productId: null, name: '', description: '', hsn: '', uom, quantity: '', rate: '', tax_category: 'taxable', gst_rate: gst });
+  const blankItem = (uom = 'Pcs', gst = ''): ItemForm => ({ key: newKey(), productId: null, name: '', description: '', hsn: '', uom, quantity: '', rate: '', tax_category: 'taxable', gst_rate: gst, cgst_rate: '', sgst_rate: '' });
 
   const { control, handleSubmit, reset, setValue, getValues } = useForm<InvoiceFormValues>({
     resolver: zodResolver(invoiceFormSchema),
     defaultValues: { customerId: customerId ?? null, buyerName: '', buyerAddress: '', buyerIdType: 'none', buyerIdNumber: '', buyerState: '', buyerStateCode: '', buyerPhone: '', buyerEmail: '', buyerPinCode: '',
-      invoiceDate: todayIso(), dueDate: '', paymentType: 'cash', challanNo: '', ewayBillNo: '', reverseCharge: false, items: [], discount: '', otherCharges: '', otherChargesLabel: '', notes: '' },
+      invoiceDate: todayIso(), dueDate: '', paymentType: 'cash', challanNo: '', ewayBillNo: '', reverseCharge: false, supplyMode: 'auto', items: [], discount: '', otherCharges: '', otherChargesLabel: '', notes: '' },
   });
   const { fields, append, remove, insert } = useFieldArray({ control, name: 'items' });
   const w = useWatch({ control });
@@ -80,7 +81,7 @@ export default function InvoiceEditor() {
           customerId: c ? (c.id as string) : null, buyerName: (c?.name as string) ?? '', buyerAddress: (c?.address as string) ?? '', buyerIdType: (c?.id_type as InvoiceFormValues['buyerIdType']) ?? 'none',
           buyerIdNumber: (c?.id_number as string) ?? '', buyerState: (c?.state as string) ?? '', buyerStateCode: (c?.state_code as string) ?? '', buyerPhone: (c?.phone as string) ?? '',
           buyerEmail: (c?.email as string) ?? '', buyerPinCode: (c?.pin_code as string) ?? '', invoiceDate: todayIso(), dueDate: '', paymentType: (co.default_payment_type as 'cash' | 'credit') ?? 'cash',
-          challanNo: '', ewayBillNo: '', reverseCharge: false, items: [blankItem(uom, gst)], discount: '', otherCharges: '', otherChargesLabel: '', notes: '',
+          challanNo: '', ewayBillNo: '', reverseCharge: false, supplyMode: 'auto', items: [blankItem(uom, gst)], discount: '', otherCharges: '', otherChargesLabel: '', notes: '',
         });
       }
       setReady(true);
@@ -101,8 +102,8 @@ export default function InvoiceEditor() {
   const companyState = String(refs?.company?.state_code ?? '08');
   const items = (w.items ?? []) as ItemForm[];
   const calc = useMemo(
-    () => liveCalc(items, w.discount ?? '', w.otherCharges ?? '', companyState, w.buyerStateCode ?? '', w.buyerIdType === 'gstin' ? w.buyerIdNumber ?? '' : ''),
-    [items, w.discount, w.otherCharges, w.buyerStateCode, w.buyerIdType, w.buyerIdNumber, companyState],
+    () => liveCalc(items, w.discount ?? '', w.otherCharges ?? '', companyState, w.buyerStateCode ?? '', w.buyerIdType === 'gstin' ? w.buyerIdNumber ?? '' : '', w.supplyMode ?? 'auto'),
+    [items, w.discount, w.otherCharges, w.buyerStateCode, w.buyerIdType, w.buyerIdNumber, w.supplyMode, companyState],
   );
 
   const pickCustomer = (key: string) => {
@@ -150,6 +151,13 @@ export default function InvoiceEditor() {
     } catch (e) { Alert.alert('Could not save draft', (e as Error).message); } finally { setBusy(false); }
   };
 
+  const onDelete = async () => {
+    if (!id) return;
+    if (!(await confirm('Delete this draft?', 'The draft is removed. It has no invoice number yet, so nothing is lost from your numbering.', 'Delete', true))) return;
+    const ok = await run(() => deleteDraft(env, id));
+    if (ok) router.back();
+  };
+
   const onPreview = handleSubmit(async (v) => {
     const co = refs?.company; if (!co) return;
     const full = previewFull(formToInput(v, companyId, id), co, shownNo || suggested || 'PREVIEW');
@@ -169,7 +177,8 @@ export default function InvoiceEditor() {
   }, () => Alert.alert('Please fix the highlighted fields', 'Some required details are missing or invalid.'));
 
   if (!ready || !refs?.company) return <Screen><Loading /></Screen>;
-  const supplyLabel = calc.supply === 'intra' ? 'Same state: CGST + SGST' : 'Other state: IGST';
+  const forced = (w.supplyMode ?? 'auto') !== 'auto';
+  const supplyLabel = calc.supply === 'intra' ? `${forced ? 'Chosen' : 'Same state'}: CGST + SGST` : `${forced ? 'Chosen' : 'Other state'}: IGST`;
 
   return (
     <Screen
@@ -224,6 +233,10 @@ export default function InvoiceEditor() {
           {noEdited && !manualMode ? <Button compact onPress={() => { setNoEdited(false); setNoEditing(false); setNoText(''); }} style={{ alignSelf: 'flex-start' }}>Use suggested ({suggested})</Button> : null}
         </View>
         <Controller control={control} name="invoiceDate" render={({ field, fieldState }) => <DateField label="Invoice date *" value={field.value} onChange={field.onChange} error={fieldState.error?.message} />} />
+        <Text style={{ color: colors.muted, fontSize: 12 }}>GST type · {supplyLabel}</Text>
+        <Controller control={control} name="supplyMode" render={({ field }) => (
+          <SegmentRow value={field.value ?? 'auto'} onChange={field.onChange} options={[{ value: 'auto', label: 'Auto (by state)' }, { value: 'intra', label: 'CGST + SGST' }, { value: 'inter', label: 'IGST' }]} />
+        )} />
         <Controller control={control} name="paymentType" render={({ field }) => <SegmentRow value={field.value} onChange={field.onChange} options={[{ value: 'cash', label: 'Cash' }, { value: 'credit', label: 'Credit' }]} />} />
         {w.paymentType === 'credit' ? <Controller control={control} name="dueDate" render={({ field, fieldState }) => <DateField label="Due date (optional)" optional value={field.value ?? ''} onChange={field.onChange} error={fieldState.error?.message} />} /> : null}
       </SectionCard>
@@ -266,6 +279,15 @@ export default function InvoiceEditor() {
                 <SegmentRow value={field.value} onChange={field.onChange} options={[{ value: 'taxable', label: 'Taxable' }, { value: 'zero_rated', label: 'Zero rated' }, { value: 'exempt', label: 'Exempt' }]} />
               )} />
               {it?.tax_category === 'taxable' ? <FormText control={control} name={`items.${idx}.gst_rate`} label="GST % *  (set per product)" keyboardType="decimal-pad" /> : null}
+              {it?.tax_category === 'taxable' && calc.supply === 'intra' ? (
+                <>
+                  <Row>
+                    <View style={{ flex: 1 }}><FormText control={control} name={`items.${idx}.cgst_rate`} label="CGST % (optional)" keyboardType="decimal-pad" /></View>
+                    <View style={{ flex: 1 }}><FormText control={control} name={`items.${idx}.sgst_rate`} label="SGST % (optional)" keyboardType="decimal-pad" /></View>
+                  </Row>
+                  <Text style={{ color: colors.muted, fontSize: 12 }}>Leave blank for an equal split of the GST %. Fill one and the other takes the rest; fill both to set them yourself.</Text>
+                </>
+              ) : null}
             </View>
             {line ? (
               <View style={{ marginTop: 8, backgroundColor: colors.bg, borderRadius: 8, padding: 8 }}>
@@ -287,6 +309,8 @@ export default function InvoiceEditor() {
         <FormText control={control} name="otherChargesLabel" label="Charge label (e.g. Freight)" />
       </SectionCard>
 
+      {id ? <Button mode="outlined" icon="delete-outline" textColor={colors.red} onPress={() => void onDelete()} disabled={busy} style={{ marginBottom: spacing.md }}>Delete this draft</Button> : null}
+
       <SectionCard title="Summary">
         <Chip label={supplyLabel} tone="blue" />
         {calc.warnings.map((m) => <Text key={m} style={{ color: colors.orange, fontSize: 12 }}>{m}</Text>)}
@@ -305,7 +329,7 @@ export default function InvoiceEditor() {
         items={(refs.customers ?? []).map((c) => ({ key: c.id as string, title: c.name as string, subtitle: [c.phone, c.id_number].filter(Boolean).join(' · ') }))}
         emptyHint="No saved customers yet." extraAction={{ label: '+ New customer', onPress: () => { setCustPicker(false); setQuickAdd(true); } }} />
       <PickerModal visible={prodPickerFor !== null} onDismiss={() => setProdPickerFor(null)} title="Select product" onSelect={pickProduct}
-        items={(refs.products ?? []).map((p) => ({ key: p.id as string, title: p.name as string, subtitle: `${formatINR(p.default_rate_paise as number)} / ${p.uom as string} · ${p.tax_category === 'taxable' ? `GST ${bpToPercent(p.gst_rate_bp as number)}%` : p.tax_category}` }))}
+        items={(refs.products ?? []).map((p) => ({ key: p.id as string, title: p.name as string, subtitle: `${formatINR(p.default_rate_paise as number)} / ${p.uom as string} · ${p.tax_category === 'taxable' ? `GST ${bpToPercent(p.gst_rate_bp as number)}%` : p.tax_category}${refs.stock.has(p.id as string) ? ` · In stock ${milliToDecimal(refs.stock.get(p.id as string)!) || '0'}` : ''}` }))}
         emptyHint="No products in the catalogue. Add items manually, or add products in the Products tab." />
 
       <Portal>

@@ -249,11 +249,11 @@ describe('inventory integration', () => {
     levels = await stockLevels(db);
     expect(levels[0]).toMatchObject({ purchaseReturnedMilli: -3000, remainingMilli: 7000 });
   });
-  it('writes no stock when inventory is off, and cancelling removes the stock-in', async () => {
+  it('records stock for tracked products only, and cancelling removes the stock-in', async () => {
     const off = await setup({ inventory: false });
-    const p1 = await saveRow(off.env, 'products', { name: 'Fly ash', uom: 'Ton', track_inventory: true });
-    await finalizePurchase(off.env, bill(off.supplierId, { items: [{ productId: p1.id as string, name: 'Fly ash', uom: 'Ton', quantityMilli: 1000, ratePaise: 100, taxCategory: 'taxable', gstRateBp: 0 }] }));
-    expect((await stockLevels(off.db))[0]?.remainingMilli ?? 0).toBe(0);
+    const untracked = await saveRow(off.env, 'products', { name: 'Service', uom: 'Nos', track_inventory: false });
+    await finalizePurchase(off.env, bill(off.supplierId, { items: [{ productId: untracked.id as string, name: 'Service', uom: 'Nos', quantityMilli: 1000, ratePaise: 100, taxCategory: 'taxable', gstRateBp: 0 }] }));
+    expect(await stockLevels(off.db)).toHaveLength(0);
 
     const on = await setup({ inventory: true });
     const p2 = await saveRow(on.env, 'products', { name: 'Fly ash', uom: 'Ton', track_inventory: true });

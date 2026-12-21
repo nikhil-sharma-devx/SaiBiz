@@ -2,9 +2,11 @@ import React, { useState } from 'react';
 import { FlatList, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { IconButton, Searchbar, Text } from 'react-native-paper';
+import { useSession } from '@/state/session';
+import { deleteDraft } from '@/services/invoiceService';
 import { Card, Chip, EmptyState, Row, SegmentRow, StatusChip, Money, Fab } from '@/ui/components';
 import { colors, spacing } from '@/ui/theme';
-import { dmy, useDbQuery } from '@/ui/hooks';
+import { confirm, dmy, useAction, useDbQuery } from '@/ui/hooks';
 import { listInvoices, type InvoiceListQuery, type InvoiceSort } from '@/repos/queries';
 
 const FILTERS: { value: NonNullable<InvoiceListQuery['status']>; label: string }[] = [
@@ -17,6 +19,8 @@ const SORTS: { value: InvoiceSort; label: string }[] = [
 
 export default function Invoices() {
   const router = useRouter();
+  const env = useSession((s) => s.env)!;
+  const run = useAction();
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState<NonNullable<InvoiceListQuery['status']>>('all');
   const [sort, setSort] = useState<InvoiceSort>('date');
@@ -53,6 +57,10 @@ export default function Invoices() {
               {r.status === 'issued' && r.paid_paise > 0 ? <Chip label={`Paid ₹${(r.paid_paise / 100).toLocaleString('en-IN')}`} tone="green" /> : null}
               {r.status === 'issued' && r.outstanding_paise > 0 ? <Chip label={`Due ₹${(r.outstanding_paise / 100).toLocaleString('en-IN')}`} tone="orange" /> : null}
               <StatusChip status={r.sync_status} />
+              {r.status === 'draft' ? (
+                <IconButton icon="delete-outline" size={18} iconColor={colors.red} accessibilityLabel="Delete draft" style={{ margin: 0, marginLeft: 'auto' }}
+                  onPress={async () => { if (await confirm('Delete this draft?', `${r.buyer_name}\nThis cannot be undone.`, 'Delete', true)) await run(() => deleteDraft(env, r.id)); }} />
+              ) : null}
             </Row>
           </Card>
         )}
