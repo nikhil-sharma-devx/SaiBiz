@@ -9,6 +9,7 @@ import { envProblems } from '@/config/env';
 import { useSession } from '@/state/session';
 import { colors, headerOptions, theme } from '@/ui/theme';
 import { ToastHost } from '@/ui/toast';
+import { ReminderSync } from '@/ui/ReminderSync';
 
 export default function RootLayout() {
   const status = useSession((s) => s.status);
@@ -48,6 +49,7 @@ export default function RootLayout() {
               <Stack.Screen name="login" options={{ headerShown: false }} />
             </Stack>
           )}
+          <ReminderSync />
           <ToastHost />
         </PaperProvider>
       </SafeAreaProvider>

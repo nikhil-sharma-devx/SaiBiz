@@ -13,6 +13,7 @@ import { useSession } from '@/state/session';
 import { formatINR } from '@/domain/money';
 import { gstPosition, listPurchases, payablesSummary } from '@/repos/purchaseQueries';
 import { resolveRange } from '@/export/dateRanges';
+import { OwnerMonth } from '@/ui/OwnerMonth';
 
 type Icon = keyof typeof MaterialCommunityIcons.glyphMap;
 
@@ -184,10 +185,10 @@ export default function Dashboard() {
     <Screen tab>
       {wide ? (
         <View style={{ flexDirection: 'row', gap: spacing.lg, alignItems: 'flex-start' }}>
-          <View style={{ flex: 1, minWidth: 0 }}>{top}{paymentsBlock}</View>
+          <View style={{ flex: 1, minWidth: 0 }}>{top}<OwnerMonth />{paymentsBlock}</View>
           <View style={{ flex: 1, minWidth: 0 }}>{statsBlock}{monthlyBlock}{recentBlock}</View>
         </View>
-      ) : (<>{top}{statsBlock}{paymentsBlock}{monthlyBlock}{recentBlock}</>)}
+      ) : (<>{top}<OwnerMonth />{statsBlock}{paymentsBlock}{monthlyBlock}{recentBlock}</>)}
     </Screen>
   );
 }
