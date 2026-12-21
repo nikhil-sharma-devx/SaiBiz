@@ -288,4 +288,11 @@ CREATE UNIQUE INDEX stock_movements_source_uq ON stock_movements(source_key)
 CREATE INDEX stock_movements_day_idx ON stock_movements(movement_date, product_id);
 `,
   },
+  {
+    version: 6,
+    name: 'per-invoice inventory sync switch',
+    sql: `
+ALTER TABLE invoices ADD COLUMN inventory_sync INTEGER NOT NULL DEFAULT 1;
+`,
+  },
 ];

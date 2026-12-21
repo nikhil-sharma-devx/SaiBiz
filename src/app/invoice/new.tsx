@@ -19,6 +19,7 @@ import { deleteDraft, getInvoiceFull, issueInvoice, saveDraft } from '@/services
 import { getNumberingState, type NumberingState } from '@/services/numbering';
 import { saveCustomer } from '@/services/masterData';
 import { listCustomers, listProducts, stockLevels } from '@/repos/queries';
+import { getOpsSettings } from '@/services/opsSettings';
 import { getRow } from '@/db/rowStore';
 import { bpToPercent, formatINR, milliToDecimal, paiseToDecimal } from '@/domain/money';
 import { buildInvoiceBody, wrapDocument } from '@/export/invoiceHtml';
@@ -38,6 +39,7 @@ export default function InvoiceEditor() {
     company: await getRow(db, 'companies', companyId),
     customers: await listCustomers(db),
     products: await listProducts(db, '', true),
+    ops: await getOpsSettings(db),
     stock: new Map((await stockLevels(db)).map((s) => [s.id, s.remainingMilli])),
   }), [companyId]);
 
@@ -46,7 +48,7 @@ export default function InvoiceEditor() {
   const { control, handleSubmit, reset, setValue, getValues } = useForm<InvoiceFormValues>({
     resolver: zodResolver(invoiceFormSchema),
     defaultValues: { customerId: customerId ?? null, buyerName: '', buyerAddress: '', buyerIdType: 'none', buyerIdNumber: '', buyerState: '', buyerStateCode: '', buyerPhone: '', buyerEmail: '', buyerPinCode: '',
-      invoiceDate: todayIso(), dueDate: '', paymentType: 'cash', challanNo: '', ewayBillNo: '', reverseCharge: false, supplyMode: 'auto', items: [], discount: '', otherCharges: '', otherChargesLabel: '', notes: '' },
+      invoiceDate: todayIso(), dueDate: '', paymentType: 'cash', challanNo: '', ewayBillNo: '', reverseCharge: false, supplyMode: 'auto', syncInventory: true, items: [], discount: '', otherCharges: '', otherChargesLabel: '', notes: '' },
   });
   const { fields, append, remove, insert } = useFieldArray({ control, name: 'items' });
   const w = useWatch({ control });
@@ -81,7 +83,7 @@ export default function InvoiceEditor() {
           customerId: c ? (c.id as string) : null, buyerName: (c?.name as string) ?? '', buyerAddress: (c?.address as string) ?? '', buyerIdType: (c?.id_type as InvoiceFormValues['buyerIdType']) ?? 'none',
           buyerIdNumber: (c?.id_number as string) ?? '', buyerState: (c?.state as string) ?? '', buyerStateCode: (c?.state_code as string) ?? '', buyerPhone: (c?.phone as string) ?? '',
           buyerEmail: (c?.email as string) ?? '', buyerPinCode: (c?.pin_code as string) ?? '', invoiceDate: todayIso(), dueDate: '', paymentType: (co.default_payment_type as 'cash' | 'credit') ?? 'cash',
-          challanNo: '', ewayBillNo: '', reverseCharge: false, supplyMode: 'auto', items: [blankItem(uom, gst)], discount: '', otherCharges: '', otherChargesLabel: '', notes: '',
+          challanNo: '', ewayBillNo: '', reverseCharge: false, supplyMode: 'auto', syncInventory: refs.ops.linkBilling, items: [blankItem(uom, gst)], discount: '', otherCharges: '', otherChargesLabel: '', notes: '',
         });
       }
       setReady(true);
@@ -248,6 +250,18 @@ export default function InvoiceEditor() {
           <Row style={{ justifyContent: 'space-between' }}><Text style={{ flex: 1 }}>GST payable on reverse charge</Text><Switch value={field.value} onValueChange={field.onChange} /></Row>
         )} />
         <FormText control={control} name="notes" label="Notes" multiline />
+      </SectionCard>
+
+      <SectionCard title="Inventory">
+        <Controller control={control} name="syncInventory" render={({ field }) => (
+          <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
+            <Text style={{ flex: 1 }}>
+              <Text style={{ fontWeight: '700' }}>Sync with inventory</Text>{'\n'}
+              <Text style={{ color: colors.muted, fontSize: 12 }}>{field.value ?? true ? 'When issued, the quantities are taken out of stock (stock-tracked products only).' : 'Stock stays as it is. The bill is issued without changing inventory.'}</Text>
+            </Text>
+            <Switch value={field.value ?? true} onValueChange={field.onChange} />
+          </Row>
+        )} />
       </SectionCard>
 
       <Text variant="titleSmall" style={{ color: colors.navy, marginBottom: 6 }}>Items</Text>

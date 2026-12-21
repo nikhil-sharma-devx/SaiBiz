@@ -56,7 +56,7 @@ export const TABLES: TableDef[] = [
     discount_paise: 'int', taxable_paise: 'int', cgst_paise: 'int', sgst_paise: 'int', igst_paise: 'int',
     other_charges_paise: 'int', other_charges_label: 'text', round_off_paise: 'int',
     grand_total_paise: 'int', amount_in_words: 'text', notes: 'text', issued_at: 'text',
-    cancelled_at: 'text', cancel_reason: 'text', archived: 'bool', duplicated_from_id: 'text', supply_mode: 'text',
+    cancelled_at: 'text', cancel_reason: 'text', archived: 'bool', duplicated_from_id: 'text', supply_mode: 'text', inventory_sync: 'bool',
   }),
   t('invoice_items', 3, {
     invoice_id: 'text', position: 'int', product_id: 'text', name: 'text', description: 'text', hsn: 'text',

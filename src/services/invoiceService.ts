@@ -61,6 +61,8 @@ export interface InvoiceInput {
   reverseCharge?: boolean;
   /** auto = decided by buyer state; intra = force CGST + SGST; inter = force IGST. */
   supplyMode?: SupplyMode;
+  /** Take the quantities out of stock when issued. Undefined = the "Link billing with inventory" default. */
+  syncInventory?: boolean;
   items: ItemInput[];
   discountPaise?: number;
   otherChargesPaise?: number;
@@ -162,6 +164,7 @@ async function writeInvoice(env: StoreEnv, i: InvoiceInput, status: 'draft' | 'i
       }
     }
 
+    const syncInventory = i.syncInventory ?? (await getOpsSettings(env.db)).linkBilling;
     const now = env.clock.now();
     const inv = await saveRow(env, 'invoices', {
       id: i.id,
@@ -180,6 +183,7 @@ async function writeInvoice(env: StoreEnv, i: InvoiceInput, status: 'draft' | 'i
       reverse_charge: !!i.reverseCharge,
       supply_type: supply,
       supply_mode: i.supplyMode ?? 'auto',
+      inventory_sync: syncInventory,
       buyer_name: i.buyerName.trim(),
       buyer_address: i.buyerAddress || null,
       buyer_id_type: i.buyerIdType,
@@ -238,9 +242,9 @@ async function writeInvoice(env: StoreEnv, i: InvoiceInput, status: 'draft' | 'i
       }, { inTx: true });
     }
 
-    // Inventory: only when "Link billing with inventory" is on, and only for products that track stock
+    // Inventory: only when this invoice is set to sync, and only for products that track stock
     // (services and non-stock items are skipped). Each line posts once, keyed by the invoice item.
-    if (status === 'issued' && (await getOpsSettings(env.db)).linkBilling) {
+    if (status === 'issued' && syncInventory) {
       const lines: { rowId: string; productId: string; name: string; qty: number }[] = [];
       for (const { rowId, it } of savedItems) {
         if (!it.productId) continue;
