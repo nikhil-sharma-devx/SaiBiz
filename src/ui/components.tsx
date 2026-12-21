@@ -90,10 +90,10 @@ export function Card({ children, style, onPress }: { children: ReactNode; style?
 }
 
 /** The one primary call-to-action: solid accent, press feedback, haptic. */
-export function PrimaryButton({ label, icon, onPress, loading, disabled, style }: { label: string; icon?: Icon; onPress: () => void; loading?: boolean; disabled?: boolean; style?: StyleProp<ViewStyle> }) {
+export function PrimaryButton({ label, icon, onPress, loading, disabled, style, floating }: { label: string; icon?: Icon; onPress: () => void; loading?: boolean; disabled?: boolean; style?: StyleProp<ViewStyle>; floating?: boolean }) {
   const off = disabled || loading;
   return (
-    <PressableScale onPress={onPress} disabled={off} haptic style={[s.primaryWrap, off && { opacity: 0.6 }, style]}>
+    <PressableScale onPress={onPress} disabled={off} haptic style={[s.primaryWrap, floating && [s.floating, raised], off && { opacity: 0.6 }, style]}>
       <View style={s.primary}>
         {loading ? <ActivityIndicator color="#fff" size={20} /> : icon ? <MaterialCommunityIcons name={icon} size={22} color="#fff" /> : null}
         <Text style={s.primaryLabel}>{label}</Text>
@@ -105,8 +105,8 @@ export function PrimaryButton({ label, icon, onPress, loading, disabled, style }
 /** Floating action button. `tab` lifts it above the floating tab bar. */
 export function Fab({ label, onPress, icon = 'plus', tab }: { label: string; onPress: () => void; icon?: Icon; tab?: boolean }) {
   return (
-    <View style={[{ position: 'absolute', right: 16, bottom: tab ? 98 : 20, borderRadius: radius.md }, raised]} pointerEvents="box-none">
-      <PrimaryButton label={label} icon={icon} onPress={onPress} style={{ paddingHorizontal: 0 }} />
+    <View style={{ position: 'absolute', right: spacing.lg, bottom: tab ? 98 : spacing.xl }} pointerEvents="box-none">
+      <PrimaryButton floating label={label} icon={icon} onPress={onPress} />
     </View>
   );
 }
@@ -271,7 +271,8 @@ const s = StyleSheet.create({
   seg: { paddingHorizontal: 16, minHeight: 40, justifyContent: 'center', borderRadius: 999, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card },
   segOn: { backgroundColor: colors.accent, borderColor: colors.accent },
   primaryWrap: { borderRadius: radius.md },
-  primary: { height: 52, borderRadius: radius.md, backgroundColor: colors.accent, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  floating: { backgroundColor: colors.accent, borderRadius: radius.md },
+  primary: { height: 52, minWidth: 52, paddingHorizontal: spacing.xl, borderRadius: radius.md, backgroundColor: colors.accent, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   primaryLabel: { color: '#fff', fontSize: 16, fontWeight: '600' },
   tile: { flex: 1, minHeight: 88, borderRadius: radius.lg, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center', gap: 6, padding: 8, ...shadow },
   tileIcon: { width: 44, height: 44, borderRadius: 14, backgroundColor: colors.blueBg, alignItems: 'center', justifyContent: 'center' },
