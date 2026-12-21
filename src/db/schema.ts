@@ -114,7 +114,7 @@ export const TABLES: TableDef[] = [
   t('purchase_audit_logs', 3, { purchase_id: 'text', action: 'text', details: 'json' }),
   t('labour_groups', 1, {
     name: 'text', contact_person: 'text', phone: 'text', default_rate_paise: 'int', unit: 'text', work_category: 'text',
-    joined_date: 'text', is_active: 'bool', notes: 'text',
+    joined_date: 'text', is_active: 'bool', notes: 'text', rate_per: 'int', loading_rate_paise: 'int', loading_rate_per: 'int', loading_unit: 'text',
   }),
   t('labour_members', 1, { name: 'text', phone: 'text', joined_date: 'text', is_active: 'bool', notes: 'text' }),
   t('labour_group_memberships', 2, { member_id: 'text', group_id: 'text', from_date: 'text', to_date: 'text' }),
@@ -123,11 +123,21 @@ export const TABLES: TableDef[] = [
   }),
   t('production_entries', 2, {
     entry_date: 'text', start_time: 'text', end_time: 'text', group_id: 'text', product_id: 'text', product_name: 'text',
-    labourers_present: 'int', quantity_milli: 'int', unit: 'text', rate_paise: 'int', cost_paise: 'int', shift: 'text', notes: 'text',
+    labourers_present: 'int', quantity_milli: 'int', unit: 'text', rate_paise: 'int', cost_paise: 'int', shift: 'text', notes: 'text', activity: 'text', trip_id: 'text', rate_per: 'int',
   }),
   t('labour_payments', 2, {
     group_id: 'text', payment_date: 'text', amount_paise: 'int', method: 'text', reference: 'text', payment_type: 'text', notes: 'text',
   }),
+  t('vehicles', 1, {
+    vehicle_type: 'text', registration_no: 'text', capacity_milli: 'int', capacity_unit: 'text', owner_type: 'text',
+    transporter_name: 'text', transporter_phone: 'text', is_active: 'bool', notes: 'text',
+  }),
+  t('transport_trips', 2, {
+    trip_date: 'text', direction: 'text', vehicle_id: 'text', vehicle_label: 'text', driver_name: 'text', invoice_id: 'text', purchase_id: 'text',
+    party_name: 'text', from_place: 'text', to_place: 'text', product_id: 'text', product_name: 'text', quantity_milli: 'int', unit: 'text',
+    freight_paise: 'int', due_date: 'text', has_bill: 'bool', bill_no: 'text', sync_inventory: 'bool', notes: 'text',
+  }),
+  t('transport_payments', 3, { trip_id: 'text', payment_date: 'text', amount_paise: 'int', method: 'text', reference: 'text', notes: 'text' }),
   t('app_settings', 1, { key: 'text', value: 'json' }),
 ];
 

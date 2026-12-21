@@ -24,7 +24,8 @@ const SECTIONS: Section[] = [
   ] },
   { title: 'Operations', items: [
     { title: 'Inventory', subtitle: 'Day-wise stock of bricks and materials', icon: 'warehouse', href: '/inventory' },
-    { title: 'Labour & production', subtitle: 'Per-brick ledger and wages', icon: 'account-hard-hat', href: '/labour' },
+    { title: 'Transport', subtitle: 'Vehicles, trips and freight payments', icon: 'truck-delivery-outline', href: '/transport' },
+    { title: 'Labour & production', subtitle: 'Crews, daily work and wages', icon: 'account-hard-hat', href: '/labour' },
   ] },
   { title: 'Reports & data', items: [
     { title: 'GST summary', subtitle: 'Tax collected, paid and payable', icon: 'percent-outline', href: '/gst' },

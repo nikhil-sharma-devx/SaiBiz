@@ -11,7 +11,7 @@ import { dmy, todayIso, useDbQuery } from '@/ui/hooks';
 import { getOpsSettings } from '@/services/opsSettings';
 import { groupSummaries, labourDashboard, trend, listGroups, type Period } from '@/repos/labourQueries';
 import { stockLevels } from '@/repos/queries';
-import { addDaysIso } from '@/domain/labourLedger';
+import { ACTIVITY_LABEL, addDaysIso } from '@/domain/labourLedger';
 import { formatINR, milliToDecimal } from '@/domain/money';
 
 const RANGE: Record<Period, { days: number; label: string }> = { day: { days: 13, label: 'Daily' }, week: { days: 83, label: 'Weekly' }, month: { days: 364, label: 'Monthly' } };
@@ -36,65 +36,62 @@ export default function LabourHub() {
   const { dash, groups, allGroups, settings, points, stock } = data;
 
   const go = (href: Href) => router.push(href);
-  const actions: { icon: keyof typeof MaterialCommunityIcons.glyphMap; label: string; onPress: () => void }[] = [
-    { icon: 'wall', label: 'Add production', onPress: () => (groups.length ? setDlg({ kind: 'production' }) : go('/labour/group-form')) },
-    { icon: 'clipboard-check-outline', label: 'Mark attendance', onPress: () => go('/labour/attendance') },
-    { icon: 'cash-plus', label: 'Record payment', onPress: () => (groups.length ? setDlg({ kind: 'payment' }) : go('/labour/group-form')) },
-    { icon: 'account-plus-outline', label: 'Add member', onPress: () => go('/labour/members') },
-    { icon: 'account-group-outline', label: 'Add group', onPress: () => go('/labour/group-form') },
-    { icon: 'warehouse', label: 'Adjust inventory', onPress: () => go('/inventory') },
-    { icon: 'chart-box-outline', label: 'Reports', onPress: () => go('/labour/reports') },
-    { icon: 'cog-outline', label: 'Settings', onPress: () => go('/labour/settings') },
+  const logWork = () => (groups.length ? setDlg({ kind: 'production' }) : go('/labour/group-form'));
+  const tools: { icon: keyof typeof MaterialCommunityIcons.glyphMap; label: string; hint: string; onPress: () => void }[] = [
+    { icon: 'clipboard-check-outline', label: 'Attendance', hint: 'Who came today', onPress: () => go('/labour/attendance') },
+    { icon: 'account-multiple-outline', label: 'Members', hint: 'People in each crew', onPress: () => go('/labour/members') },
+    { icon: 'wall', label: 'Work log', hint: 'Every entry', onPress: () => go('/labour/production') },
+    { icon: 'truck-delivery-outline', label: 'Transport', hint: 'Vehicles and trips', onPress: () => go('/transport') },
+    { icon: 'warehouse', label: 'Inventory', hint: 'Stock in hand', onPress: () => go('/inventory') },
+    { icon: 'chart-box-outline', label: 'Reports', hint: 'Totals and exports', onPress: () => go('/labour/reports') },
+    { icon: 'cog-outline', label: 'Settings', hint: 'Links and defaults', onPress: () => go('/labour/settings') },
   ];
 
-  const cards: [string, React.ReactNode][] = [
-    ['Active groups', <Text key="a" style={s.big}>{dash.activeGroups}</Text>],
-    ['Labour members', <Text key="m" style={s.big}>{dash.members}</Text>],
-    ['Present today', <Text key="p" style={s.big}>{dash.presentToday}</Text>],
-    ["Today's production", <Text key="t" style={s.big}>{milliToDecimal(dash.todayQtyMilli) || '0'}</Text>],
+  const kpis: [string, React.ReactNode][] = [
+    ['To pay crews', <Money key="o" paise={dash.outstandingPaise} bold size={18} color={dash.outstandingPaise ? colors.orange : colors.text} />],
     ["Today's labour cost", <Money key="c" paise={dash.todayCostPaise} bold size={18} />],
-    ['To pay (pending)', <Money key="o" paise={dash.outstandingPaise} bold size={18} color={dash.outstandingPaise ? colors.orange : colors.text} />],
-    ['Advance given', <Money key="v" paise={dash.advancePaise} bold size={18} color={dash.advancePaise ? colors.accent : colors.text} />],
-    ['Stock in hand', <Text key="s" style={s.big}>{milliToDecimal(dash.stockMilli) || '0'}</Text>],
+    ['Bricks made today', <Text key="t" style={s.big}>{milliToDecimal(dash.todayQtyMilli) || '0'}</Text>],
+    ['Present today', <Text key="p" style={s.big}>{dash.presentToday}<Text style={{ color: colors.muted, ...typo.caption }}> of {dash.members}</Text></Text>],
   ];
 
   return (
     <Screen>
       <Stack.Screen options={{ title: 'Labour & production' }} />
 
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: spacing.md }}>
-        {cards.map(([k, v]) => (
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        {kpis.map(([k, v]) => (
           <Card key={k} style={{ flexBasis: '48%', flexGrow: 1, padding: spacing.md, gap: 2 }}>
             <Text style={{ color: colors.muted, ...typo.caption }}>{k}</Text>{v}
           </Card>
         ))}
       </View>
 
-      <SectionCard title="Quick actions">
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          {actions.map((a) => (
-            <Card key={a.label} onPress={a.onPress} style={{ flexBasis: '23%', flexGrow: 1, minWidth: 74, padding: spacing.sm, alignItems: 'center', gap: 4 }}>
-              <MaterialCommunityIcons name={a.icon} size={22} color={colors.accentDark} />
-              <Text style={{ ...typo.caption, fontWeight: '700', textAlign: 'center' }} numberOfLines={2}>{a.label}</Text>
-            </Card>
-          ))}
-        </View>
-      </SectionCard>
+      <Row>
+        <Button mode="contained" icon="plus" onPress={logWork} style={{ flex: 1.4 }}>Log today&apos;s work</Button>
+        <Button mode="contained-tonal" icon="cash" onPress={() => (groups.length ? setDlg({ kind: 'payment' }) : go('/labour/group-form'))} style={{ flex: 1 }}>Pay crew</Button>
+      </Row>
 
-      <SectionCard title="Labour groups" right={<Button compact onPress={() => go('/labour/group-form')}>+ Group</Button>}>
+      <SectionCard title="Crews" right={<Button compact onPress={() => go('/labour/group-form')}>+ New crew</Button>}>
         {groups.length === 0 ? (
-          <EmptyState title="No labour groups yet" hint="A group is a contractor or team you pay by what they produce, for example ₹0.80 per brick." action="Add labour group" onAction={() => go('/labour/group-form')} />
+          <EmptyState title="No crews yet" hint="A crew is a team you pay by their work: a rate per brick made, and optionally a rate for loading and unloading." action="Add crew" onAction={() => go('/labour/group-form')} />
         ) : groups.map((g) => (
-          <Card key={g.id} onPress={() => go(`/labour/group/${g.id}`)} style={{ padding: spacing.md, gap: 4 }}>
+          <Card key={g.id} onPress={() => go(`/labour/group/${g.id}`)} style={{ padding: spacing.md, gap: 6 }}>
             <Row style={{ justifyContent: 'space-between' }}>
-              <Text style={{ ...typo.body, fontWeight: '700', flex: 1 }}>{g.name}</Text>
+              <Text numberOfLines={1} style={{ ...typo.body, fontWeight: '700', flex: 1 }}>{g.name}</Text>
               {g.balancePaise > 0 ? <Chip label={`Pending ${formatINR(g.balancePaise)}`} tone="orange" /> : g.balancePaise < 0 ? <Chip label={`Advance ${formatINR(-g.balancePaise)}`} tone="blue" /> : <Chip label="Settled" tone="green" />}
             </Row>
-            <Text style={{ color: colors.muted, ...typo.caption }}>
-              {g.presentToday} of {g.memberCount} present · today {milliToDecimal(g.todayQtyMilli) || 0} {g.unit} ({formatINR(g.todayCostPaise)})
-            </Text>
+            <View style={{ gap: 2 }}>
+              <Text style={{ color: colors.muted, ...typo.caption }}>Today · {g.presentToday} of {g.memberCount} present</Text>
+              {g.todayWork.length === 0 ? <Text style={{ color: colors.muted, ...typo.caption }}>No work logged yet.</Text> : g.todayWork.map((w) => (
+                <Text key={w.activity} style={{ ...typo.caption }}>
+                  <Text style={{ fontWeight: '700' }}>{ACTIVITY_LABEL[w.activity]}</Text>
+                  {` · ${w.labourers} people · ${milliToDecimal(w.quantityMilli)} ${w.unit}`}{w.activity === 'removal' ? '' : ` · ${formatINR(w.costPaise)}`}
+                </Text>
+              ))}
+            </View>
             <Text style={{ color: colors.muted, ...typo.caption }}>Earned {formatINR(g.earnedPaise)} · Paid {formatINR(g.paidPaise)}{g.lastPaymentDate ? ` · last paid ${dmy(g.lastPaymentDate)}` : ''}</Text>
-            <Row style={{ marginTop: 4 }}>
+            <Row>
+              <Button compact mode="contained-tonal" icon="plus" onPress={() => setDlg({ kind: 'production', groupId: g.id })}>Log work</Button>
               <Button compact mode="contained-tonal" icon="cash" onPress={() => setDlg({ kind: 'payment', groupId: g.id, balance: g.balancePaise })}>Pay</Button>
               <Button compact mode="outlined" icon="book-open-variant" onPress={() => go(`/labour/group/${g.id}`)}>Ledger</Button>
             </Row>
@@ -102,7 +99,21 @@ export default function LabourHub() {
         ))}
       </SectionCard>
 
-      <SectionCard title="Production trend">
+      <SectionCard title="Tools">
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          {tools.map((a) => (
+            <Card key={a.label} onPress={a.onPress} style={{ flexBasis: '47%', flexGrow: 1, padding: spacing.md, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <MaterialCommunityIcons name={a.icon} size={22} color={colors.accentDark} />
+              <View style={{ flex: 1 }}>
+                <Text style={{ ...typo.body, fontWeight: '700' }} numberOfLines={1}>{a.label}</Text>
+                <Text style={{ color: colors.muted, ...typo.caption }} numberOfLines={1}>{a.hint}</Text>
+              </View>
+            </Card>
+          ))}
+        </View>
+      </SectionCard>
+
+      <SectionCard title="Bricks made">
         <SegmentRow value={period} onChange={setPeriod} options={(Object.keys(RANGE) as Period[]).map((p) => ({ value: p, label: RANGE[p].label }))} />
         <BarChart labels={labels} series={[{ name: 'Production', color: colors.accent, values: points.map((p) => p.qtyMilli) }]} format={fmtQty} />
       </SectionCard>
@@ -125,11 +136,6 @@ export default function LabourHub() {
           );
         })}
       </SectionCard>
-      <Row>
-        <Button mode="outlined" icon="account-multiple-outline" onPress={() => go('/labour/members')} style={{ flex: 1 }}>Members</Button>
-        <Button mode="outlined" icon="wall" onPress={() => go('/labour/production')} style={{ flex: 1 }}>Production log</Button>
-      </Row>
-
       <ProductionDialog visible={dlg?.kind === 'production'} onDismiss={() => setDlg(null)} groups={allGroups} settings={settings} groupId={dlg?.groupId} />
       <LabourPaymentDialog visible={dlg?.kind === 'payment'} onDismiss={() => setDlg(null)} groups={allGroups} groupId={dlg?.groupId} balancePaise={dlg?.balance} />
     </Screen>

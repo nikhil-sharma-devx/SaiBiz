@@ -9,7 +9,7 @@ import { useSession } from '@/state/session';
 import { getOpsSettings, saveOpsSettings, settingsFromForm, type OpsSettings } from '@/services/opsSettings';
 import { milliToDecimal, paiseToDecimal } from '@/domain/money';
 
-type Flag = 'hourlyTracking' | 'shiftTracking' | 'individualAttendance' | 'linkProduction' | 'linkBilling' | 'allowNegativeStock';
+type Flag = 'hourlyTracking' | 'shiftTracking' | 'individualAttendance' | 'linkProduction' | 'linkBilling' | 'linkTransport' | 'allowNegativeStock';
 
 const FLAGS: { key: Flag; title: string; hint: string; group: 'Labour' | 'Inventory' }[] = [
   { key: 'individualAttendance', group: 'Labour', title: 'Individual labour attendance', hint: 'Mark each member present or absent every day. Never changes what a group is paid.' },
@@ -17,6 +17,7 @@ const FLAGS: { key: Flag; title: string; hint: string; group: 'Labour' | 'Invent
   { key: 'shiftTracking', group: 'Labour', title: 'Shift-wise production tracking', hint: 'Adds a shift field to production entries.' },
   { key: 'linkProduction', group: 'Inventory', title: 'Link production with inventory', hint: 'A production entry for a product adds that quantity to stock.' },
   { key: 'linkBilling', group: 'Inventory', title: 'Link billing with inventory (default)', hint: 'The starting choice for the “Sync with inventory” switch on each new invoice. Syncing takes stock out when issued; cancelling puts it back. You can change it per invoice.' },
+  { key: 'linkTransport', group: 'Inventory', title: 'Link transport with inventory (default)', hint: 'A delivery or incoming trip that is not tied to an invoice or purchase bill moves stock by default. Trips linked to a bill never move stock twice. You can change it per trip.' },
   { key: 'allowNegativeStock', group: 'Inventory', title: 'Allow negative stock', hint: 'Off: an invoice or stock-out larger than the stock in hand is refused with a clear message.' },
 ];
 
