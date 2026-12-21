@@ -138,6 +138,17 @@ export const TABLES: TableDef[] = [
     freight_paise: 'int', due_date: 'text', has_bill: 'bool', bill_no: 'text', sync_inventory: 'bool', notes: 'text',
   }),
   t('transport_payments', 3, { trip_id: 'text', payment_date: 'text', amount_paise: 'int', method: 'text', reference: 'text', notes: 'text' }),
+  t('production_batches', 1, { batch_date: 'text', product_id: 'text', product_name: 'text', bricks_made_milli: 'int', notes: 'text' }),
+  t('batch_materials', 2, { batch_id: 'text', product_id: 'text', product_name: 'text', unit: 'text', quantity_milli: 'int', unit_cost_paise: 'int', cost_paise: 'int' }),
+  t('maintenance_jobs', 1, {
+    job_date: 'text', category: 'text', asset: 'text', item: 'text', vendor: 'text', engineer_name: 'text', engineer_phone: 'text',
+    parts_paise: 'int', service_paise: 'int', amount_paise: 'int', paid_on: 'text', next_service_date: 'text', notes: 'text',
+  }),
+  t('utility_bills', 1, {
+    bill_type: 'text', bill_no: 'text', bill_date: 'text', period_from: 'text', period_to: 'text', units_milli: 'int',
+    amount_paise: 'int', due_date: 'text', notes: 'text',
+  }),
+  t('utility_payments', 2, { bill_id: 'text', payment_date: 'text', amount_paise: 'int', method: 'text', reference: 'text', notes: 'text' }),
   t('app_settings', 1, { key: 'text', value: 'json' }),
 ];
 
