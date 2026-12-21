@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { View } from 'react-native';
-import { Button, Dialog, Portal, Text, TextInput } from 'react-native-paper';
-import { Row, SegmentRow } from './components';
+import { Dialog, Portal, Text, TextInput } from 'react-native-paper';
+import { Row, SegmentRow, Button } from './components';
 import { DateField } from './DateField';
 import { PickerModal } from './PickerModal';
 import { colors } from './theme';
