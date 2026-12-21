@@ -34,6 +34,13 @@
       "expo-sharing",
       "@react-native-community/datetimepicker",
       "expo-image-picker",
+      [
+        "expo-notifications",
+        {
+          "color": "#0F766E",
+          "defaultChannel": "payment-reminders"
+        }
+      ],
       "./plugins/withWhatsAppQueries"
     ],
     "experiments": {
