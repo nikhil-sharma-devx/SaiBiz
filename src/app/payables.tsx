@@ -19,7 +19,7 @@ export default function Payables() {
   const [today] = useState(todayIso());
   const { data } = useDbQuery(async (db) => ({
     sum: await payablesSummary(db, today), bySupplier: await supplierBalances(db, today),
-    open: (await listPurchases(db, { today })).filter((b) => b.outstanding_paise > 0).sort((a, b) => String(a.due_date ?? '9999').localeCompare(String(b.due_date ?? '9999'))),
+    open: (await listPurchases(db, { today, archived: 'all' })).filter((b) => b.outstanding_paise > 0).sort((a, b) => String(a.due_date ?? '9999').localeCompare(String(b.due_date ?? '9999'))),
   }), []);
 
   return (

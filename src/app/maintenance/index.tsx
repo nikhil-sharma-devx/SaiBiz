@@ -21,6 +21,7 @@ export default function MaintenanceScreen() {
   const { data } = useDbQuery(async (db) => ({ sum: await maintenanceSummary(db, r.from, r.to, today), jobs: await listMaintenance(db, r.from, r.to, cat === 'all' ? undefined : cat) }), [r.from, r.to, cat]);
 
   return (
+    <>
     <Screen>
       <Stack.Screen options={{ title: 'Maintenance' }} />
       <SegmentRow horizontal value={key} onChange={setKey} options={RANGE_OPTIONS} />
@@ -77,7 +78,8 @@ export default function MaintenanceScreen() {
         </>
       )}
       <View style={{ height: 90 }} />
-      <Fab label="Add job" icon="plus" onPress={() => router.push('/maintenance/form')} />
     </Screen>
+    <Fab label="Add job" icon="plus" onPress={() => router.push('/maintenance/form')} />
+    </>
   );
 }

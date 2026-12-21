@@ -57,7 +57,7 @@ const MOVE_TYPES: Partial<Record<OpsReportKey, string[]>> = {
 
 export async function buildOpsReport(db: Db, key: OpsReportKey, r: { from: string; to: string }, today: string, o: OpsReportOpts = {}): Promise<ReportData> {
   const def = OPS_REPORTS.find((x) => x.key === key)!;
-  const sub = `${r.from} to ${r.to}`;
+  const sub = r.from === '0000-01-01' ? (r.to === '9999-12-31' ? 'All dates' : `Up to ${r.to}`) : r.to === '9999-12-31' ? `From ${r.from}` : `${r.from} to ${r.to}`;
   const gFilter = o.groupId ? ' AND group_id = ?' : '';
   const gArgs = (a: string[]) => (o.groupId ? [...a, o.groupId] : a);
   const out = (columns: ReportData['columns'], rows: Cell[][], totals?: Cell[], subtitle = sub): ReportData => ({ title: def.label, subtitle, columns, rows, totals });

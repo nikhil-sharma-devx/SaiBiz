@@ -51,7 +51,7 @@ export default function Dashboard() {
   const { data: b } = useDbQuery(async (db) => {
     const today = localDateIso();
     const range = resolveRange('this_month', today);
-    const bills = await listPurchases(db, { range, today });
+    const bills = await listPurchases(db, { range, today, archived: 'all' });
     return {
       count: bills.length, purchasedPaise: bills.reduce((a, x) => a + Number(x.grand_total_paise), 0),
       pay: await payablesSummary(db, today), gst: await gstPosition(db, range),
@@ -129,7 +129,7 @@ export default function Dashboard() {
         <Stat icon="calendar-month-outline" label="This month" value={s.monthInvoices} />
         <Stat icon="cash-plus" label="Taxable" value={formatINR(s.taxablePaise, false)} />
         <Stat icon="file-document-multiple-outline" label="All invoices" value={s.totalInvoices} />
-        <Stat icon="cart-arrow-down" label={`Purchases (${b?.count ?? 0})`} value={formatINR(b?.purchasedPaise ?? 0, false)} onPress={() => router.push('/purchases')} />
+        <Stat icon="cart-arrow-down" label={`Purchases, not costs (${b?.count ?? 0})`} value={formatINR(b?.purchasedPaise ?? 0, false)} onPress={() => router.push('/purchases')} />
         <Stat icon="cash-minus" label="Payables" value={formatINR(b?.pay.outstandingPaise ?? 0, false)} tone={b?.pay.outstandingPaise ? colors.red : colors.green} onPress={() => router.push('/payables')} />
         <Stat icon="percent-outline" label={b && b.gst.netPositionPaise < 0 ? 'GST credit' : 'GST payable'} value={b ? formatINR(Math.abs(b.gst.netPositionPaise), false) : '-'} tone={b && b.gst.netPositionPaise > 0 ? colors.red : colors.green} onPress={() => router.push('/gst')} />
       </Reveal>

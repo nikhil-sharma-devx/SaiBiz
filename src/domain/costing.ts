@@ -47,7 +47,7 @@ export const COST_KEYS: { key: CostKey; label: string; hint: string; defaultOn: 
   { key: 'electricity', label: 'Electricity', hint: 'Share of the bills for these days', defaultOn: true },
   { key: 'maintenance', label: 'Maintenance & repairs', hint: 'Machines, spares, engineer visits', defaultOn: true },
   { key: 'loading', label: 'Loading / unloading labour', hint: 'Paid to the crews for moving bricks', defaultOn: false },
-  { key: 'freight', label: 'Transport (deliveries)', hint: 'Freight on outward trips', defaultOn: false },
+  { key: 'freight', label: 'Transport (all trips)', hint: 'Freight on deliveries and on incoming material', defaultOn: false },
   { key: 'other', label: 'Other expenses', hint: 'Everything entered under Expenses', defaultOn: false },
 ];
 
