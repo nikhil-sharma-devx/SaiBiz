@@ -1,6 +1,8 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Alert, View } from 'react-native';
-import { Stack } from 'expo-router';
+import { Stack, useRouter } from 'expo-router';
+import { supabase } from '@/lib/supabase';
+import { checkCloudSchema, type CloudSchemaProblem } from '@/sync/supabaseRemote';
 import { Text } from 'react-native-paper';
 import { Card, Chip, KeyValue, Loading, Row, Screen, SectionCard, Button } from '@/ui/components';
 import { colors, spacing, typo } from '@/ui/theme';
@@ -17,6 +19,14 @@ const REASONS: Record<string, string> = {
 };
 
 export default function SyncScreen() {
+  const router = useRouter();
+  const [cloud, setCloud] = useState<{ checked: number; problems: CloudSchemaProblem[] } | null>(null);
+  const [checking, setChecking] = useState(false);
+  const runCheck = async () => {
+    if (!supabase) return;
+    setChecking(true);
+    try { setCloud(await checkCloudSchema(supabase)); } catch (e) { toastError('Could not check', (e as Error).message); } finally { setChecking(false); }
+  };
   const sync = useSession((s) => s.sync);
   const syncNow = useSession((s) => s.syncNow);
   const retry = useSession((s) => s.retryFailed);
@@ -27,9 +37,9 @@ export default function SyncScreen() {
     errors: await db.all<DbRow>(`SELECT table_name, message, created_at FROM sync_errors ORDER BY created_at DESC LIMIT 15`),
   }), [sync.pending, sync.conflicts, sync.failed]);
 
-  const resolve = (id: string, choice: 'keep_server' | 'keep_local') => {
-    const msg = choice === 'keep_server' ? 'Your changes on this phone to this record will be discarded and the cloud version kept.' : 'Your version will replace the cloud version.';
-    Alert.alert(choice === 'keep_server' ? 'Keep cloud version?' : 'Keep my version?', msg, [
+  const resolve = (id: string, choice: 'keep_server' | 'keep_local' | 'discard_local') => {
+    const msg = choice === 'keep_server' ? 'Your changes on this phone to this record will be discarded and the cloud version kept.' : choice === 'discard_local' ? 'This record will be removed from this phone and will not be uploaded. The cloud has no copy of it.' : 'Your version will replace the cloud version.';
+    Alert.alert(choice === 'keep_server' ? 'Keep cloud version?' : choice === 'discard_local' ? 'Discard this record?' : 'Keep my version?', msg, [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Confirm', style: 'destructive', onPress: async () => {
         try { await getEngine()?.resolveConflict(id, choice); afterWrite(); } catch (e) { toastError('Cannot resolve', (e as Error).message); }
@@ -67,11 +77,26 @@ export default function SyncScreen() {
               {c.server_json ? <Row>
                 <Button compact mode="outlined" onPress={() => resolve(c.id as string, 'keep_server')}>Keep cloud version</Button>
                 <Button compact mode="outlined" onPress={() => resolve(c.id as string, 'keep_local')}>Keep mine</Button>
-              </Row> : <Text style={{ ...typo.caption }}>Open the invoice to renumber it.</Text>}
+              </Row> : String(c.table_name) === 'invoices' ? (
+                <Button compact mode="outlined" onPress={() => router.push(`/invoice/${String(c.row_id)}`)}>Open invoice to renumber</Button>
+              ) : (
+                <Button compact mode="outlined" textColor={colors.red} onPress={() => resolve(c.id as string, 'discard_local')}>Discard my change</Button>
+              )}
             </View>
           );
         })}
         <Text style={{ color: colors.muted, ...typo.caption }}>Nothing is ever overwritten silently. Issued invoices can never be replaced by an edited copy.</Text>
+      </SectionCard>
+
+      <SectionCard title="Cloud setup check">
+        <Text style={{ color: colors.muted, ...typo.caption }}>Checks that every table and column this app syncs exists in the cloud database. Run it after an update, or when records stay in the failed list.</Text>
+        <Button mode="outlined" icon="cloud-check-outline" loading={checking} disabled={checking || !supabase} onPress={() => void runCheck()}>Check cloud setup</Button>
+        {cloud ? (cloud.problems.length === 0
+          ? <Text style={{ color: colors.green, fontWeight: '600' }}>All {cloud.checked} tables are set up correctly.</Text>
+          : <View style={{ gap: 4 }}>
+              <Text style={{ color: colors.red, fontWeight: '700' }}>{cloud.problems.length} of {cloud.checked} tables need attention. Ask whoever manages the cloud database to apply the latest migrations, then check again.</Text>
+              {cloud.problems.map((p) => <Text key={p.table} style={{ ...typo.caption }}>{p.table.replace(/_/g, ' ')}: {p.message}</Text>)}
+            </View>) : null}
       </SectionCard>
 
       <SectionCard title="Upload queue" collapsible initiallyOpen={false}>

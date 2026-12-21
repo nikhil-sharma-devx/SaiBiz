@@ -242,4 +242,15 @@ describe('sync resilience', () => {
     const errs = await b.db.all<{ message: string }>('SELECT message FROM sync_errors');
     expect(errs.some((e) => /pull skipped a row/.test(e.message))).toBe(true);
   });
+  it('lets a refused record with no cloud copy be discarded so it stops blocking', async () => {
+    const cloud = new FakeCloud(A);
+    const d = await device(A, cloud);
+    const row = await saveRow(d.env, 'customers', { name: 'Refused Customer' });
+    await d.db.run(`INSERT INTO sync_conflicts (id, table_name, row_id, local_json, server_json, reason, created_at) VALUES ('c1','customers',?,?,NULL,'rejected',?)`, [row.id as string, JSON.stringify(row), d.clock.now()]);
+    await d.db.run(`UPDATE sync_queue SET status='conflict' WHERE row_id=?`, [row.id as string]);
+    await d.engine.resolveConflict('c1', 'discard_local');
+    expect((await d.db.first<{ deleted_at: string | null }>('SELECT deleted_at FROM customers WHERE id=?', [row.id as string]))!.deleted_at).toBeTruthy();
+    expect(await d.db.first('SELECT id FROM sync_queue WHERE row_id=?', [row.id as string])).toBeNull();
+    expect(await d.db.first('SELECT id FROM sync_conflicts WHERE resolved_at IS NULL')).toBeNull();
+  });
 });

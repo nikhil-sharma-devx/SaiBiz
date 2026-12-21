@@ -54,3 +54,20 @@ export function createSupabaseRemote(client: SupabaseClient): RemoteApi {
     },
   };
 }
+
+export interface CloudSchemaProblem { table: string; message: string }
+
+/**
+ * Asks the cloud database for every column the app syncs, one table at a time, without reading any rows.
+ * A table or column that is missing means a Supabase migration has not been applied yet.
+ */
+export async function checkCloudSchema(client: SupabaseClient): Promise<{ checked: number; problems: CloudSchemaProblem[] }> {
+  const problems: CloudSchemaProblem[] = [];
+  const tables = Object.keys(TABLE_BY_NAME);
+  for (const t of tables) {
+    const cols = Object.keys(allCols(TABLE_BY_NAME[t]!)).join(',');
+    const { error } = await client.from(remoteTable(t)).select(cols).limit(0);
+    if (error) problems.push({ table: t, message: error.message });
+  }
+  return { checked: tables.length, problems };
+}

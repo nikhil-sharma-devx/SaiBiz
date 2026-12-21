@@ -11,14 +11,20 @@ import { toastError } from './toast';
  * Generate PDF / Excel on demand, then Save / Share / WhatsApp the actual file.
  * Documents are generated only when asked, never in the background.
  */
-export function ExportBar({ makePdf, makeXlsx, makeJson, message, disabled }: {
+export function ExportBar({ makePdf, makeXlsx, makeJson, message, disabled, resetKey }: {
   makePdf?: () => Promise<GeneratedFile[]>;
   makeXlsx?: () => Promise<GeneratedFile>;
   makeJson?: () => Promise<GeneratedFile>;
   message: string;
   disabled?: boolean;
+  /** Change this when the data or filters change: a file made for the old choice is then no longer offered. */
+  resetKey?: string;
 }) {
-  const [files, setFiles] = useState<GeneratedFile[]>([]);
+  // The caption already names the period and filters, so it doubles as the key when none is given.
+  const key = resetKey ?? message;
+  const [made, setMade] = useState<{ key: string; files: GeneratedFile[] }>({ key, files: [] });
+  const files = made.key === key ? made.files : [];
+  const setFiles = (f: GeneratedFile[]) => setMade({ key, files: f });
   const [busy, setBusy] = useState<string | null>(null);
 
   const gen = async (kind: 'pdf' | 'xlsx' | 'json') => {
