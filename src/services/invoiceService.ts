@@ -5,6 +5,8 @@ import { financialYearOf, trailingNumber, validateInvoiceNumberFormat } from '@/
 import { DUPLICATE_NUMBER_MESSAGE, getNumberingState, isNumberTaken, nextFreeNumber, numberingOf } from './numbering';
 import { decodeRow, getRow, saveRow, type Plain, type StoreEnv } from '@/db/rowStore';
 import type { Row } from '@/db/types';
+import { getOpsSettings } from './opsSettings';
+import { assertCanRemove, postAutoMovement, StockError } from './stockService';
 
 /** Application service for the invoice lifecycle. UI never touches SQL for writes. */
 
@@ -209,6 +211,7 @@ async function writeInvoice(env: StoreEnv, i: InvoiceInput, status: 'draft' | 'i
 
     // Items: upsert current ones, soft-delete removed ones (drafts only reach here).
     const keep = new Set<string>();
+    const savedItems: { rowId: string; it: ItemInput }[] = [];
     for (let n = 0; n < i.items.length; n++) {
       const it = i.items[n]!;
       const l = calc.lines[n]!;
@@ -221,6 +224,7 @@ async function writeInvoice(env: StoreEnv, i: InvoiceInput, status: 'draft' | 'i
         line_total_paise: l.totalPaise, deleted_at: null,
       }, { inTx: true });
       keep.add(row.id as string);
+      savedItems.push({ rowId: row.id as string, it });
     }
     const olds = await env.db.all<Row>(`SELECT id FROM invoice_items WHERE invoice_id=? AND deleted_at IS NULL`, [invoiceId]);
     for (const o of olds) if (!keep.has(o.id as string)) await saveRow(env, 'invoice_items', { id: o.id, deleted_at: now }, { inTx: true });
@@ -234,17 +238,25 @@ async function writeInvoice(env: StoreEnv, i: InvoiceInput, status: 'draft' | 'i
       }, { inTx: true });
     }
 
-    // Inventory: issuing deducts stock for every item whose product tracks stock.
-    if (status === 'issued') {
-      for (const it of i.items) {
+    // Inventory: only when "Link billing with inventory" is on, and only for products that track stock
+    // (services and non-stock items are skipped). Each line posts once, keyed by the invoice item.
+    if (status === 'issued' && (await getOpsSettings(env.db)).linkBilling) {
+      const lines: { rowId: string; productId: string; name: string; qty: number }[] = [];
+      for (const { rowId, it } of savedItems) {
         if (!it.productId) continue;
         const prod = await getRow(env.db, 'products', it.productId);
-        if (prod?.track_inventory) {
-          await saveRow(env, 'stock_movements', {
-            product_id: it.productId, movement_type: 'sale', quantity_milli: -it.quantityMilli,
-            movement_date: i.invoiceDate, invoice_id: invoiceId, notes: `Invoice ${number}`,
-          }, { inTx: true });
-        }
+        if (prod && !prod.deleted_at && prod.track_inventory) lines.push({ rowId, productId: it.productId, name: String(prod.name), qty: it.quantityMilli });
+      }
+      const need = new Map<string, { name: string; qty: number }>();
+      for (const l of lines) need.set(l.productId, { name: l.name, qty: (need.get(l.productId)?.qty ?? 0) + l.qty });
+      for (const [productId, n] of need) {
+        try { await assertCanRemove(env, productId, n.qty, n.name); } catch (e) { if (e instanceof StockError) throw new InvoiceError(e.message); throw e; }
+      }
+      for (const l of lines) {
+        await postAutoMovement(env, {
+          sourceKey: `invoice:${invoiceId}:${l.rowId}`, productId: l.productId, type: 'sale', quantityMilli: -l.qty,
+          date: i.invoiceDate, invoiceId, notes: `Invoice ${number}`,
+        });
       }
     }
 
@@ -266,9 +278,14 @@ export async function cancelInvoice(env: StoreEnv, id: string, reason: string): 
     if (inv.status === 'cancelled') throw new InvoiceError('Invoice is already cancelled');
     if (inv.status === 'draft') throw new InvoiceError('Drafts can be deleted instead of cancelled');
     await saveRow(env, 'invoices', { id, status: 'cancelled', cancelled_at: env.clock.now(), cancel_reason: reason.trim() }, { inTx: true });
-    // A cancelled invoice no longer takes stock out (void its sale movements).
-    const moves = await env.db.all<Row>(`SELECT id FROM stock_movements WHERE invoice_id=? AND movement_type='sale' AND deleted_at IS NULL`, [id]);
-    for (const m of moves) await saveRow(env, 'stock_movements', { id: m.id, deleted_at: env.clock.now() }, { inTx: true });
+    // A cancelled invoice gives its stock back: a reversal movement per sale line (the sale itself stays in the history).
+    const moves = await env.db.all<Row>(`SELECT id, product_id, quantity_milli FROM stock_movements WHERE invoice_id=? AND movement_type='sale' AND deleted_at IS NULL`, [id]);
+    for (const m of moves) {
+      await postAutoMovement(env, {
+        sourceKey: `invoice:${id}:${m.id as string}:reversal`, productId: m.product_id as string, type: 'sale_reversal',
+        quantityMilli: -Number(m.quantity_milli), date: env.clock.now().slice(0, 10), invoiceId: id, notes: `Cancelled ${String(inv.invoice_number ?? '')}`.trim(),
+      });
+    }
     await audit(env, id, 'cancelled', { reason: reason.trim() });
   });
   return true;

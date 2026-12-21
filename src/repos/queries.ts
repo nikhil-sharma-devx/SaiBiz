@@ -280,10 +280,10 @@ export async function stockLevels(db: Db) {
   const rows = await db.all<Row>(
     `SELECT p.id, p.name, p.uom,
             ${sum(['opening'])} opening, ${sum(['production'])} produced, ${sum(['purchase'])} purchased,
-            ${sum(['purchase_return'])} purchase_returned, ${sum(['sales_return'])} sales_returned,
+            ${sum(['purchase_return'])} purchase_returned, ${sum(['sales_return', 'sale_reversal'])} sales_returned,
             COALESCE(SUM(CASE WHEN m.movement_type='sale' THEN -m.quantity_milli END),0) sold,
             COALESCE(SUM(CASE WHEN m.movement_type='consumption' THEN -m.quantity_milli END),0) consumed,
-            ${sum(['adjustment'])} adjusted, COALESCE(SUM(m.quantity_milli),0) remaining
+            ${sum(['adjustment', 'correction', 'manual_in', 'manual_out', 'damaged'])} adjusted, COALESCE(SUM(m.quantity_milli),0) remaining
        FROM products p LEFT JOIN stock_movements m ON m.product_id = p.id AND m.deleted_at IS NULL
       WHERE p.deleted_at IS NULL AND p.track_inventory = 1 GROUP BY p.id ORDER BY p.name COLLATE NOCASE`);
   return rows.map((x) => ({

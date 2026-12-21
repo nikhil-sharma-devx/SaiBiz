@@ -5,6 +5,7 @@ import { createNodeDb } from '@/test-utils/nodeDb';
 import { FakeCloud } from '@/test-utils/fakeCloud';
 import { SyncEngine } from '@/sync/engine';
 import { addStockMovement, voidStockMovement } from '../masterData';
+import { saveOpsSettings } from '../opsSettings';
 import { listStockMovements, stockLevels } from '@/repos/queries';
 import {
   cancelInvoice, deleteCancelledInvoice, deleteDraft, duplicateInvoice, getInvoiceFull, issueInvoice, recordPayment,
@@ -348,8 +349,67 @@ describe('inventory deducts on issue', () => {
   it('refuses to remove a sale movement directly', async () => {
     const { db, env, companyId } = await setup();
     const prod = await saveRow(env, 'products', { name: 'Bricks', uom: 'Pcs', track_inventory: true });
+    await addStockMovement(env, { productId: prod.id as string, type: 'opening', quantity: '10', date: '2026-06-01' });
     await issueInvoice(env, input(companyId, { items: [{ productId: prod.id as string, name: 'Bricks', uom: 'Pcs', quantityMilli: 1000, ratePaise: 500, taxCategory: 'taxable', gstRateBp: 500 }] }));
     const sale = (await listStockMovements(db)).find((m) => m.movement_type === 'sale')!;
-    await expect(voidStockMovement(env, sale.id)).rejects.toThrow('Cancel that document');
+    await expect(voidStockMovement(env, sale.id)).rejects.toThrow('Cancel or edit that document');
+  });
+});
+
+describe('link billing with inventory', () => {
+  const tracked = (env: StoreEnv) => saveRow(env, 'products', { name: 'Fly Ash Bricks', uom: 'Pcs', track_inventory: true });
+  const line = (productId: string, qtyMilli: number) => ({ productId, name: 'Fly Ash Bricks', uom: 'Pcs', quantityMilli: qtyMilli, ratePaise: 500, taxCategory: 'taxable' as const, gstRateBp: 500 });
+
+  it('is not deducted when the link is off, and cancelling then changes nothing', async () => {
+    const { db, env, companyId } = await setup();
+    await saveOpsSettings(env, { linkBilling: false });
+    const p = await tracked(env);
+    await addStockMovement(env, { productId: p.id as string, type: 'opening', quantity: '5000', date: '2026-06-01' });
+    const id = await issueInvoice(env, input(companyId, { items: [line(p.id as string, 1_000_000)] }));
+    expect((await stockLevels(db))[0]!.remainingMilli).toBe(5_000_000);
+    await cancelInvoice(env, id, 'x');
+    expect((await stockLevels(db))[0]!.remainingMilli).toBe(5_000_000);
+  });
+
+  it('blocks an invoice larger than stock with a clear message, and allows it when negative stock is allowed', async () => {
+    const { db, env, companyId } = await setup();
+    const p = await tracked(env);
+    await addStockMovement(env, { productId: p.id as string, type: 'opening', quantity: '500', date: '2026-06-01' });
+    await expect(issueInvoice(env, input(companyId, { items: [line(p.id as string, 1_000_000)] }))).rejects.toThrow('Not enough stock of Fly Ash Bricks');
+    expect((await stockLevels(db))[0]!.remainingMilli).toBe(500_000); // nothing half-saved
+    await saveOpsSettings(env, { allowNegativeStock: true });
+    await issueInvoice(env, input(companyId, { items: [line(p.id as string, 1_000_000)] }));
+    expect((await stockLevels(db))[0]!.remainingMilli).toBe(-500_000);
+  });
+
+  it('adds the same product across lines before checking stock', async () => {
+    const { env, companyId } = await setup();
+    const p = await tracked(env);
+    await addStockMovement(env, { productId: p.id as string, type: 'opening', quantity: '1500', date: '2026-06-01' });
+    await expect(issueInvoice(env, input(companyId, { items: [line(p.id as string, 1_000_000), line(p.id as string, 1_000_000)] }))).rejects.toThrow('Not enough stock');
+  });
+
+  it('skips products that do not track stock, and posts a reversal (not a delete) on cancel', async () => {
+    const { db, env, companyId } = await setup();
+    const service = await saveRow(env, 'products', { name: 'Transport', uom: 'Trip', track_inventory: false });
+    const p = await tracked(env);
+    await addStockMovement(env, { productId: p.id as string, type: 'opening', quantity: '5000', date: '2026-06-01' });
+    const id = await issueInvoice(env, input(companyId, { items: [line(p.id as string, 1_000_000), { ...line(service.id as string, 1000), name: 'Transport' }] }));
+    expect((await stockLevels(db))).toHaveLength(1);
+    expect((await stockLevels(db))[0]!.remainingMilli).toBe(4_000_000);
+    await cancelInvoice(env, id, 'Wrong buyer');
+    const moves = await db.all<{ movement_type: string }>(`SELECT movement_type FROM stock_movements WHERE invoice_id=? AND deleted_at IS NULL ORDER BY movement_type`, [id]);
+    expect(moves.map((m) => m.movement_type)).toEqual(['sale', 'sale_reversal']);
+    expect((await stockLevels(db))[0]!.remainingMilli).toBe(5_000_000);
+  });
+
+  it('never posts a second deduction for the same invoice line', async () => {
+    const { db, env, companyId } = await setup();
+    const p = await tracked(env);
+    await addStockMovement(env, { productId: p.id as string, type: 'opening', quantity: '5000', date: '2026-06-01' });
+    const id = await issueInvoice(env, input(companyId, { items: [line(p.id as string, 1_000_000)] }));
+    const move = (await db.first<{ source_key: string }>(`SELECT source_key FROM stock_movements WHERE invoice_id=?`, [id]))!;
+    expect(move.source_key).toMatch(/^invoice:/);
+    await expect(db.run(`INSERT INTO stock_movements (id,user_id,created_at,updated_at,product_id,movement_type,quantity_milli,movement_date,source_key) VALUES ('dup','u1','t','t','${p.id as string}','sale',-1,'2026-06-10','${move.source_key}')`)).rejects.toThrow();
   });
 });

@@ -35,6 +35,10 @@ export default function Settings() {
         <Button mode="outlined" icon="numeric" onPress={() => router.push('/numbering')}>Invoice numbering</Button>
         <Text style={{ color: colors.muted, fontSize: 12 }}>Automatic or manual numbers, starting number, optional prefix and yearly restart.</Text>
       </SectionCard>
+      <SectionCard title="Labour, production & inventory">
+        <Button mode="outlined" icon="cog-outline" onPress={() => router.push('/labour/settings')}>Labour & inventory settings</Button>
+        <Text style={{ color: colors.muted, fontSize: 12 }}>Default rate and unit, hourly and shift tracking, linking billing and production with stock, negative stock and low-stock alerts.</Text>
+      </SectionCard>
       <Card style={{ marginBottom: spacing.md }}>
         <Text style={{ color: colors.muted }}>Version {Application.nativeApplicationVersion ?? '1.0.0'} ({Application.nativeBuildVersion ?? 'dev'})</Text>
       </Card>
