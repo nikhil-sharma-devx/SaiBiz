@@ -231,4 +231,23 @@ CREATE INDEX purchase_audit_purchase_idx ON purchase_audit_logs(purchase_id);
 ALTER TABLE stock_movements ADD COLUMN purchase_id TEXT;
 `,
   },
+  {
+    version: 4,
+    name: 'invoice supply mode, labour ledger',
+    sql: `
+ALTER TABLE invoices ADD COLUMN supply_mode TEXT NOT NULL DEFAULT 'auto';
+
+CREATE TABLE labourers (${base},
+  name TEXT NOT NULL, phone TEXT, rate_per_brick_paise INTEGER NOT NULL DEFAULT 0, notes TEXT,
+  archived INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE labour_entries (${base},
+  labourer_id TEXT NOT NULL REFERENCES labourers(id), entry_date TEXT NOT NULL,
+  entry_type TEXT NOT NULL, bricks INTEGER NOT NULL DEFAULT 0, rate_paise INTEGER NOT NULL DEFAULT 0,
+  amount_paise INTEGER NOT NULL CHECK (amount_paise > 0), method TEXT, notes TEXT
+);
+CREATE INDEX labour_entries_labourer_idx ON labour_entries(labourer_id);
+`,
+  },
 ];

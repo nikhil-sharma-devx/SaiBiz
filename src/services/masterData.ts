@@ -1,4 +1,4 @@
-import { saveRow, softDeleteRow, type Plain, type StoreEnv } from '@/db/rowStore';
+import { getRow, saveRow, softDeleteRow, type Plain, type StoreEnv } from '@/db/rowStore';
 import { parsePercentToBp, parseQtyToMilli, parseRupeesToPaise } from '@/domain/money';
 import { stateCodeFromGstin, GST_STATE_CODES } from '@/domain/gst';
 import type { CompanyForm, CustomerForm, ExpenseForm, ProductForm } from '@/validation/schemas';
@@ -58,8 +58,26 @@ export async function addStockMovement(env: StoreEnv, p: { productId: string; ty
   const q = parseQtyToMilli(p.quantity);
   if (q === null || q === 0) throw new Error('Enter a valid quantity');
   if (p.type !== 'adjustment' && q < 0) throw new Error('Enter a positive quantity. Use an adjustment to reduce stock.');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(p.date)) throw new Error('Pick a valid date');
   const signed = p.type === 'consumption' ? -q : q;
-  return saveRow(env, 'stock_movements', { product_id: p.productId, movement_type: p.type, quantity_milli: signed, movement_date: p.date, notes: nz(p.notes) });
+  return env.db.transaction(async () => {
+    const prod = await getRow(env.db, 'products', p.productId);
+    if (!prod || prod.deleted_at) throw new Error('Product not found');
+    // Recording stock for a product means "track it": invoices will now deduct from it automatically.
+    if (!prod.track_inventory) await saveRow(env, 'products', { id: p.productId, track_inventory: true }, { inTx: true });
+    return saveRow(env, 'stock_movements', { product_id: p.productId, movement_type: p.type, quantity_milli: signed, movement_date: p.date, notes: nz(p.notes) }, { inTx: true });
+  });
+}
+
+const MANUAL_STOCK_TYPES = ['opening', 'production', 'adjustment', 'consumption'];
+
+/** Undo a manual stock entry (soft delete). Sale / purchase movements are controlled by their documents. */
+export async function voidStockMovement(env: StoreEnv, id: string): Promise<true> {
+  const m = await getRow(env.db, 'stock_movements', id);
+  if (!m || m.deleted_at) throw new Error('Stock entry not found');
+  if (!MANUAL_STOCK_TYPES.includes(String(m.movement_type))) throw new Error('This entry comes from an invoice or purchase. Cancel that document instead.');
+  await saveRow(env, 'stock_movements', { id, deleted_at: env.clock.now() });
+  return true;
 }
 
 export const EXPENSE_CATEGORIES = ['Raw materials', 'Transportation', 'Electricity', 'Labour', 'Machinery maintenance', 'Factory expenses', 'Other expenses'];

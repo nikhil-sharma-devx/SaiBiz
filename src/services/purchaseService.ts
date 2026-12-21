@@ -102,7 +102,7 @@ export function previewPurchase(i: PurchaseInput, supplier: Plain | null, compan
 }
 
 async function tracksStock(env: StoreEnv, company: Plain, productId?: string | null): Promise<boolean> {
-  if (!productId || !company.inventory_enabled) return false;
+  if (!productId) return false;
   const p = await getRow(env.db, 'products', productId);
   return !!p?.track_inventory;
 }

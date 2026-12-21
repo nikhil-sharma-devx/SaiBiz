@@ -294,6 +294,26 @@ export async function stockLevels(db: Db) {
   }));
 }
 
+export interface StockMovementRow {
+  id: string; product_id: string; product_name: string; uom: string; movement_type: string; quantity_milli: number;
+  movement_date: string; notes: string | null; invoice_id: string | null; purchase_id: string | null;
+}
+
+/** Day-wise stock log, newest first. */
+export async function listStockMovements(db: Db, from?: string, to?: string): Promise<StockMovementRow[]> {
+  const args = [from, to].filter(Boolean) as string[];
+  const rows = await db.all<Row>(
+    `SELECT m.id, m.product_id, p.name AS product_name, p.uom, m.movement_type, m.quantity_milli, m.movement_date, m.notes, m.invoice_id, m.purchase_id
+       FROM stock_movements m JOIN products p ON p.id = m.product_id
+      WHERE m.deleted_at IS NULL ${from ? 'AND m.movement_date >= ?' : ''} ${to ? 'AND m.movement_date <= ?' : ''}
+      ORDER BY m.movement_date DESC, m.created_at DESC`, args);
+  return rows.map((r) => ({
+    id: r.id as string, product_id: r.product_id as string, product_name: r.product_name as string, uom: r.uom as string,
+    movement_type: r.movement_type as string, quantity_milli: Number(r.quantity_milli), movement_date: r.movement_date as string,
+    notes: (r.notes as string) ?? null, invoice_id: (r.invoice_id as string) ?? null, purchase_id: (r.purchase_id as string) ?? null,
+  }));
+}
+
 // ------------------------------------------------------------------ global search
 export async function globalSearch(db: Db, term: string) {
   const t = term.trim();
