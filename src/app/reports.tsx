@@ -5,7 +5,7 @@ import { Text } from 'react-native-paper';
 import { Card, EmptyState, Loading, Row, Screen, SectionCard, SegmentRow } from '@/ui/components';
 import { DateField } from '@/ui/DateField';
 import { ExportBar } from '@/ui/ExportBar';
-import { colors } from '@/ui/theme';
+import { colors, typo } from '@/ui/theme';
 import { todayIso, useDbQuery } from '@/ui/hooks';
 import { useSession } from '@/state/session';
 import { PRESET_LABELS, resolveRange, type RangePreset } from '@/export/dateRanges';
@@ -40,18 +40,18 @@ export default function Reports() {
       {loading && !data ? <Loading /> : data ? (
         <Card style={{ marginBottom: 12 }}>
           <Text variant="titleMedium" style={{ color: colors.navy }}>{data.title}</Text>
-          <Text style={{ color: colors.muted, marginBottom: 8, fontSize: 12 }}>{data.subtitle}</Text>
+          <Text style={{ color: colors.muted, marginBottom: 8, ...typo.caption }}>{data.subtitle}</Text>
           {data.rows.length === 0 ? <EmptyState title="No data for this period" hint="Reports are built from your real invoices, payments and expenses." /> : (
             <>
               <Row style={{ borderBottomWidth: 1, borderBottomColor: colors.border, paddingBottom: 4 }}>
-                {data.columns.map((c, i) => <Text key={i} style={{ flex: i === 0 ? 1.6 : 1, fontWeight: '700', fontSize: 11, textAlign: c.kind === 'text' ? 'left' : 'right' }}>{c.label}</Text>)}
+                {data.columns.map((c, i) => <Text key={i} style={{ flex: i === 0 ? 1.6 : 1, ...typo.caption, fontWeight: '700', textAlign: c.kind === 'text' ? 'left' : 'right' }}>{c.label}</Text>)}
               </Row>
               {data.rows.map((r, n) => (
-                <Row key={n} style={{ paddingVertical: 5, borderBottomWidth: 1, borderBottomColor: '#eef1f6' }}>
-                  {r.map((v, i) => <Text key={i} style={{ flex: i === 0 ? 1.6 : 1, fontSize: 12, textAlign: data.columns[i]!.kind === 'text' ? 'left' : 'right' }}>{cell(data.columns[i]!.kind, v)}</Text>)}
+                <Row key={n} style={{ paddingVertical: 5, borderBottomWidth: 1, borderBottomColor: colors.border }}>
+                  {r.map((v, i) => <Text key={i} style={{ flex: i === 0 ? 1.6 : 1, ...typo.caption, textAlign: data.columns[i]!.kind === 'text' ? 'left' : 'right' }}>{cell(data.columns[i]!.kind, v)}</Text>)}
                 </Row>
               ))}
-              {data.totals ? <Row style={{ paddingTop: 6 }}>{data.totals.map((v, i) => <Text key={i} style={{ flex: i === 0 ? 1.6 : 1, fontSize: 12, fontWeight: '700', textAlign: data.columns[i]!.kind === 'text' ? 'left' : 'right' }}>{cell(data.columns[i]!.kind, v)}</Text>)}</Row> : null}
+              {data.totals ? <Row style={{ paddingTop: 6 }}>{data.totals.map((v, i) => <Text key={i} style={{ flex: i === 0 ? 1.6 : 1, ...typo.caption, fontWeight: '700', textAlign: data.columns[i]!.kind === 'text' ? 'left' : 'right' }}>{cell(data.columns[i]!.kind, v)}</Text>)}</Row> : null}
             </>
           )}
         </Card>

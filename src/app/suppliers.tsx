@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
 import {Searchbar, Text } from 'react-native-paper';
 import { Card, Chip, EmptyState, Money, Row, Screen, Fab } from '@/ui/components';
-import { colors, spacing } from '@/ui/theme';
+import { colors, spacing, typo } from '@/ui/theme';
 import { useDbQuery } from '@/ui/hooks';
 import { supplierBalances } from '@/repos/purchaseQueries';
 interface SupplierRow { id: string; name: string; gstin: string | null; phone: string | null; city: string | null; registration_type: string }
@@ -33,11 +33,11 @@ export default function Suppliers() {
             <Row>
               <View style={{ flex: 1 }}>
                 <Text style={{ fontWeight: '700' }}>{s.name}</Text>
-                <Text style={{ color: colors.muted, fontSize: 12 }}>{[s.gstin, s.city, s.phone].filter(Boolean).join(' · ') || 'No details yet'}</Text>
+                <Text style={{ color: colors.muted, ...typo.caption }}>{[s.gstin, s.city, s.phone].filter(Boolean).join(' · ') || 'No details yet'}</Text>
                 <View style={{ flexDirection: 'row', marginTop: 4 }}><Chip label={s.registration_type} tone={s.registration_type === 'registered' ? 'blue' : 'gray'} /></View>
               </View>
               <View style={{ alignItems: 'flex-end' }}>
-                <Text style={{ color: colors.muted, fontSize: 11 }}>{s.owed > 0 ? 'You owe' : s.owed < 0 ? 'Credit with supplier' : 'Settled'}</Text>
+                <Text style={{ color: colors.muted, ...typo.caption }}>{s.owed > 0 ? 'You owe' : s.owed < 0 ? 'Credit with supplier' : 'Settled'}</Text>
                 {s.owed !== 0 ? <Money paise={Math.abs(s.owed)} bold color={s.owed > 0 ? colors.red : colors.green} /> : null}
               </View>
             </Row>

@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
 import { View } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import { Button, Switch, Text, TextInput } from 'react-native-paper';
-import { Card, Chip, EmptyState, Loading, Row, Screen, SectionCard, SegmentRow } from '@/ui/components';
+import { Switch, Text, TextInput } from 'react-native-paper';
+import { Card, Chip, EmptyState, Loading, Row, Screen, SectionCard, SegmentRow, Button } from '@/ui/components';
 import { DateField } from '@/ui/DateField';
-import { colors, spacing } from '@/ui/theme';
+import { colors, spacing, typo } from '@/ui/theme';
 import { todayIso, useAction, useDbQuery } from '@/ui/hooks';
 import { notify } from '@/ui/notify';
 import { useSession } from '@/state/session';
@@ -89,7 +89,7 @@ function Sheet({ data, controls }: { data: { gid: string; date: string; roster: 
         <Row style={{ justifyContent: 'space-between' }}><Text>Present</Text><Text style={{ fontWeight: '700', color: colors.green }}>{present}</Text></Row>
         <Row style={{ justifyContent: 'space-between' }}><Text>Absent</Text><Text style={{ fontWeight: '700', color: colors.red }}>{lines.length - present}</Text></Row>
         <Row style={{ justifyContent: 'space-between' }}><Text>Temporary labourers working</Text><Text style={{ fontWeight: '700' }}>{temps}</Text></Row>
-        <Text style={{ color: colors.muted, fontSize: 11 }}>Attendance is a record only. What the group is paid depends on production, not on this list.</Text>
+        <Text style={{ color: colors.muted, ...typo.caption }}>Attendance is a record only. What the group is paid depends on production, not on this list.</Text>
       </Card>
 
       <SectionCard title="Members">

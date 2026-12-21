@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
 import { Stack } from 'expo-router';
-import { Button, Dialog, Portal, Text, TextInput } from 'react-native-paper';
-import { Card, Chip, EmptyState, Loading, Row, Screen, SegmentRow } from '@/ui/components';
+import { Dialog, Portal, Text, TextInput } from 'react-native-paper';
+import { Card, Chip, EmptyState, Loading, Row, Screen, SegmentRow, Button } from '@/ui/components';
 import { DateField } from '@/ui/DateField';
-import { colors, spacing } from '@/ui/theme';
+import { colors, spacing, typo } from '@/ui/theme';
 import { dmy, todayIso, useAction, useDbQuery } from '@/ui/hooks';
 import { useSession } from '@/state/session';
 import { saveMember, setMemberActive, transferMember } from '@/services/labourService';
@@ -53,10 +53,10 @@ export default function Members() {
       {shown.length === 0 ? <Card><EmptyState title="No members yet" hint="Add the people who work in your groups. This is optional: payment is based on production." /></Card> : shown.map((m) => (
         <Card key={m.id} style={{ marginBottom: spacing.sm, padding: spacing.md, gap: 2, opacity: m.isActive ? 1 : 0.6 }}>
           <Row style={{ justifyContent: 'space-between' }}>
-            <Text style={{ fontWeight: '700', fontSize: 15, flex: 1 }}>{m.name}</Text>
+            <Text style={{ ...typo.body, fontWeight: '700', flex: 1 }}>{m.name}</Text>
             {m.groupName ? <Chip label={m.groupName} tone="blue" /> : <Chip label="No group" tone="gray" />}
           </Row>
-          <Text style={{ color: colors.muted, fontSize: 12 }}>{[m.phone, m.joinedDate ? `joined ${dmy(m.joinedDate)}` : null, m.isActive ? null : 'inactive'].filter(Boolean).join(' · ')}</Text>
+          <Text style={{ color: colors.muted, ...typo.caption }}>{[m.phone, m.joinedDate ? `joined ${dmy(m.joinedDate)}` : null, m.isActive ? null : 'inactive'].filter(Boolean).join(' · ')}</Text>
           <Row>
             <Button compact onPress={() => openEdit(m)}>Edit</Button>
             <Button compact onPress={() => openMove(m)}>Move group</Button>
@@ -74,7 +74,7 @@ export default function Members() {
             <DateField label="Joining date" value={joined} onChange={setJoined} />
             {dlg?.kind === 'edit' && !dlg.member && groups.length ? (
               <View style={{ gap: 4 }}>
-                <Text style={{ fontSize: 12, color: colors.muted }}>Group</Text>
+                <Text style={{ ...typo.caption, color: colors.muted }}>Group</Text>
                 <SegmentRow horizontal value={groupId} onChange={setGroupId} options={groups.map((g) => ({ value: g.id, label: g.name }))} />
               </View>
             ) : null}
@@ -87,7 +87,7 @@ export default function Members() {
           <Dialog.Content style={{ gap: 8 }}>
             <DateField label="From date" value={moveDate} onChange={setMoveDate} />
             <SegmentRow horizontal value={groupId} onChange={setGroupId} options={groups.map((g) => ({ value: g.id, label: g.name }))} />
-            <Text style={{ color: colors.muted, fontSize: 12 }}>Earlier attendance stays with the old group.</Text>
+            <Text style={{ color: colors.muted, ...typo.caption }}>Earlier attendance stays with the old group.</Text>
           </Dialog.Content>
           <Dialog.Actions>
             <Button onPress={() => setDlg(null)}>Cancel</Button>

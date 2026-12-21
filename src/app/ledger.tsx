@@ -1,12 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { Stack, useLocalSearchParams } from 'expo-router';
-import { Button, Text } from 'react-native-paper';
-import { Card, EmptyState, KeyValue, Loading, Money, Row, Screen, SectionCard, SegmentRow } from '@/ui/components';
+import { Text } from 'react-native-paper';
+import { Card, EmptyState, KeyValue, Loading, Money, Row, Screen, SectionCard, SegmentRow, Button } from '@/ui/components';
 import { DateField } from '@/ui/DateField';
 import { ExportBar } from '@/ui/ExportBar';
 import { PickerModal } from '@/ui/PickerModal';
-import { colors } from '@/ui/theme';
+import { colors, typo } from '@/ui/theme';
 import { dmy, todayIso, useDbQuery } from '@/ui/hooks';
 import { useSession } from '@/state/session';
 import { customerLedger, listCustomers } from '@/repos/queries';
@@ -59,7 +59,7 @@ export default function Ledger() {
           <SectionCard title="Statement">
             {led.entries.length === 0 ? <Text style={{ color: colors.muted }}>No transactions in this period.</Text> : led.entries.map((e, n) => (
               <View key={n} style={{ borderBottomWidth: 1, borderBottomColor: colors.border, paddingBottom: 6 }}>
-                <Row style={{ justifyContent: 'space-between' }}><Text style={{ color: colors.muted, fontSize: 12 }}>{dmy(e.date)}</Text><Money paise={e.balance} bold /></Row>
+                <Row style={{ justifyContent: 'space-between' }}><Text style={{ color: colors.muted, ...typo.caption }}>{dmy(e.date)}</Text><Money paise={e.balance} bold /></Row>
                 <Text numberOfLines={2}>{e.description}</Text>
                 <Row>{e.debit ? <Text style={{ color: colors.text }}>Debit {formatINR(e.debit)}</Text> : null}{e.credit ? <Text style={{ color: colors.green }}>Credit {formatINR(e.credit)}</Text> : null}</Row>
               </View>
@@ -85,5 +85,4 @@ export default function Ledger() {
     </Screen>
   );
 }
-
 

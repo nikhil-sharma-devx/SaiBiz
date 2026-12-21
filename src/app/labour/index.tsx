@@ -1,12 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { Stack, useRouter, type Href } from 'expo-router';
-import { Button, Text } from 'react-native-paper';
+import { Text } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { Card, Chip, EmptyState, Loading, Money, Row, Screen, SectionCard, SegmentRow } from '@/ui/components';
+import { Card, Chip, EmptyState, Loading, Money, Row, Screen, SectionCard, SegmentRow, Button } from '@/ui/components';
 import { BarChart } from '@/ui/charts';
 import { LabourPaymentDialog, ProductionDialog } from '@/ui/labourDialogs';
-import { colors, spacing } from '@/ui/theme';
+import { colors, spacing, typo } from '@/ui/theme';
 import { dmy, todayIso, useDbQuery } from '@/ui/hooks';
 import { getOpsSettings } from '@/services/opsSettings';
 import { groupSummaries, labourDashboard, trend, listGroups, type Period } from '@/repos/labourQueries';
@@ -65,7 +65,7 @@ export default function LabourHub() {
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: spacing.md }}>
         {cards.map(([k, v]) => (
           <Card key={k} style={{ flexBasis: '48%', flexGrow: 1, padding: spacing.md, gap: 2 }}>
-            <Text style={{ color: colors.muted, fontSize: 11 }}>{k}</Text>{v}
+            <Text style={{ color: colors.muted, ...typo.caption }}>{k}</Text>{v}
           </Card>
         ))}
       </View>
@@ -75,7 +75,7 @@ export default function LabourHub() {
           {actions.map((a) => (
             <Card key={a.label} onPress={a.onPress} style={{ flexBasis: '23%', flexGrow: 1, minWidth: 74, padding: spacing.sm, alignItems: 'center', gap: 4 }}>
               <MaterialCommunityIcons name={a.icon} size={22} color={colors.accentDark} />
-              <Text style={{ fontSize: 11, fontWeight: '700', textAlign: 'center' }} numberOfLines={2}>{a.label}</Text>
+              <Text style={{ ...typo.caption, fontWeight: '700', textAlign: 'center' }} numberOfLines={2}>{a.label}</Text>
             </Card>
           ))}
         </View>
@@ -87,13 +87,13 @@ export default function LabourHub() {
         ) : groups.map((g) => (
           <Card key={g.id} onPress={() => go(`/labour/group/${g.id}`)} style={{ padding: spacing.md, gap: 4 }}>
             <Row style={{ justifyContent: 'space-between' }}>
-              <Text style={{ fontWeight: '800', fontSize: 15, flex: 1 }}>{g.name}</Text>
+              <Text style={{ ...typo.body, fontWeight: '700', flex: 1 }}>{g.name}</Text>
               {g.balancePaise > 0 ? <Chip label={`Pending ${formatINR(g.balancePaise)}`} tone="orange" /> : g.balancePaise < 0 ? <Chip label={`Advance ${formatINR(-g.balancePaise)}`} tone="blue" /> : <Chip label="Settled" tone="green" />}
             </Row>
-            <Text style={{ color: colors.muted, fontSize: 12 }}>
+            <Text style={{ color: colors.muted, ...typo.caption }}>
               {g.presentToday} of {g.memberCount} present · today {milliToDecimal(g.todayQtyMilli) || 0} {g.unit} ({formatINR(g.todayCostPaise)})
             </Text>
-            <Text style={{ color: colors.muted, fontSize: 12 }}>Earned {formatINR(g.earnedPaise)} · Paid {formatINR(g.paidPaise)}{g.lastPaymentDate ? ` · last paid ${dmy(g.lastPaymentDate)}` : ''}</Text>
+            <Text style={{ color: colors.muted, ...typo.caption }}>Earned {formatINR(g.earnedPaise)} · Paid {formatINR(g.paidPaise)}{g.lastPaymentDate ? ` · last paid ${dmy(g.lastPaymentDate)}` : ''}</Text>
             <Row style={{ marginTop: 4 }}>
               <Button compact mode="contained-tonal" icon="cash" onPress={() => setDlg({ kind: 'payment', groupId: g.id, balance: g.balancePaise })}>Pay</Button>
               <Button compact mode="outlined" icon="book-open-variant" onPress={() => go(`/labour/group/${g.id}`)}>Ledger</Button>
@@ -111,7 +111,7 @@ export default function LabourHub() {
       </SectionCard>
       <SectionCard title="Group-wise production">
         <BarChart labels={groups.map((g) => g.name.slice(0, 8))} series={[{ name: 'Earned', color: colors.accent, values: groups.map((g) => g.earnedPaise) }, { name: 'Paid', color: colors.orange, values: groups.map((g) => g.paidPaise) }]} format={fmtRs} />
-        <Text style={{ color: colors.muted, fontSize: 11 }}>Total earned and paid per group.</Text>
+        <Text style={{ color: colors.muted, ...typo.caption }}>Total earned and paid per group.</Text>
       </SectionCard>
       <SectionCard title="Inventory" right={<Button compact onPress={() => go('/inventory')}>Open</Button>}>
         {stock.length === 0 ? <Text style={{ color: colors.muted }}>No stock-tracked products yet.</Text> : stock.slice(0, 6).map((x) => {
@@ -136,4 +136,4 @@ export default function LabourHub() {
   );
 }
 
-const s = { big: { fontSize: 20, fontWeight: '800' as const, color: colors.text } };
+const s = { big: { ...typo.headline, color: colors.text } };
