@@ -295,4 +295,40 @@ CREATE INDEX stock_movements_day_idx ON stock_movements(movement_date, product_i
 ALTER TABLE invoices ADD COLUMN inventory_sync INTEGER NOT NULL DEFAULT 1;
 `,
   },
+  {
+    version: 7,
+    name: 'transport (vehicles, trips, trip payments) and labour work types',
+    sql: `
+CREATE TABLE vehicles (${base},
+  vehicle_type TEXT NOT NULL DEFAULT 'truck', registration_no TEXT, capacity_milli INTEGER NOT NULL DEFAULT 0, capacity_unit TEXT NOT NULL DEFAULT 'Ton',
+  owner_type TEXT NOT NULL DEFAULT 'own', transporter_name TEXT, transporter_phone TEXT, is_active INTEGER NOT NULL DEFAULT 1, notes TEXT
+);
+
+-- A trip is our own tracking record: it never uses the invoice book. freight_paise is what the transport costs us.
+CREATE TABLE transport_trips (${base},
+  trip_date TEXT NOT NULL, direction TEXT NOT NULL DEFAULT 'outward', vehicle_id TEXT, vehicle_label TEXT, driver_name TEXT,
+  invoice_id TEXT, purchase_id TEXT, party_name TEXT, from_place TEXT, to_place TEXT, product_id TEXT, product_name TEXT,
+  quantity_milli INTEGER NOT NULL DEFAULT 0, unit TEXT, freight_paise INTEGER NOT NULL DEFAULT 0 CHECK (freight_paise >= 0), due_date TEXT,
+  has_bill INTEGER NOT NULL DEFAULT 0, bill_no TEXT, sync_inventory INTEGER NOT NULL DEFAULT 0, notes TEXT
+);
+CREATE INDEX transport_trips_day_idx ON transport_trips(trip_date);
+CREATE INDEX transport_trips_vehicle_idx ON transport_trips(vehicle_id);
+
+CREATE TABLE transport_payments (${base},
+  trip_id TEXT NOT NULL REFERENCES transport_trips(id), payment_date TEXT NOT NULL,
+  amount_paise INTEGER NOT NULL CHECK (amount_paise > 0), method TEXT NOT NULL DEFAULT 'Cash', reference TEXT, notes TEXT
+);
+CREATE INDEX transport_payments_trip_idx ON transport_payments(trip_id);
+
+-- One crew, several kinds of work. rate_per = how many bricks one brick rate covers (1 or 1000).
+-- The loading / unloading rate is separate (0 = not set). Each daily entry records which activity it was.
+ALTER TABLE labour_groups ADD COLUMN rate_per INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE labour_groups ADD COLUMN loading_rate_paise INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE labour_groups ADD COLUMN loading_rate_per INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE labour_groups ADD COLUMN loading_unit TEXT;
+ALTER TABLE production_entries ADD COLUMN activity TEXT NOT NULL DEFAULT 'production';
+ALTER TABLE production_entries ADD COLUMN trip_id TEXT;
+ALTER TABLE production_entries ADD COLUMN rate_per INTEGER NOT NULL DEFAULT 1;
+`,
+  },
 ];

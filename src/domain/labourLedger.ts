@@ -2,12 +2,32 @@ import { roundDiv, type Paise, type QtyMilli } from './money';
 
 /**
  * Production-based labour money. All integer arithmetic.
- *   cost    = quantity x rate per unit        (rate is paise per whole unit, quantity is milli-units)
+ *   cost    = quantity x rate per unit        (rate is paise per `ratePer` whole units, quantity is milli-units;
+ *             ratePer is 1 for "per brick / ton / trip" and 1000 for "per 1000 bricks")
  *   balance = total earned - total paid       (positive = we owe, negative = advance)
  * Attendance never enters these formulas.
  */
 
-export const productionCostPaise = (quantityMilli: QtyMilli, ratePaise: Paise): Paise => roundDiv(quantityMilli * ratePaise, 1000);
+export const productionCostPaise = (quantityMilli: QtyMilli, ratePaise: Paise, ratePer = 1): Paise => {
+  if (!Number.isInteger(ratePer) || ratePer < 1) throw new Error('ratePer must be a positive whole number');
+  return roundDiv(quantityMilli * ratePaise, 1000 * ratePer);
+};
+
+/**
+ * One crew does different work on different days, so the kind of work belongs to each day's entry, not to the group:
+ *  - production: making bricks, paid at the group's brick rate
+ *  - removal:    taking bricks off the plywood; already covered by the brick rate, so it adds no pay (a record of who did what)
+ *  - loading / unloading: paid at the group's own loading rate
+ */
+export type Activity = 'production' | 'removal' | 'loading' | 'unloading';
+export const ACTIVITIES: { value: Activity; label: string; hint: string }[] = [
+  { value: 'production', label: 'Brick making', hint: 'Paid per brick made.' },
+  { value: 'removal', label: 'Removing bricks', hint: 'Included in the brick price. No extra pay.' },
+  { value: 'loading', label: 'Loading', hint: 'Paid at the loading rate.' },
+  { value: 'unloading', label: 'Unloading', hint: 'Paid at the loading rate.' },
+];
+export const ACTIVITY_LABEL: Record<Activity, string> = { production: 'Brick making', removal: 'Bricks removed (included)', loading: 'Loading', unloading: 'Unloading' };
+export const isLoadingActivity = (a: Activity) => a === 'loading' || a === 'unloading';
 
 export type BalanceStatus = 'pending' | 'settled' | 'advance';
 export const balanceStatus = (balancePaise: Paise): BalanceStatus => (balancePaise > 0 ? 'pending' : balancePaise < 0 ? 'advance' : 'settled');

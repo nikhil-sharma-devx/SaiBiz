@@ -1,17 +1,18 @@
 import type { Db, Row } from '@/db/types';
 import { decodeRow, type Plain } from '@/db/rowStore';
-import { addDaysIso, buildLedger, monthKey, weekStartIso, type LedgerRow, type LedgerTotals } from '@/domain/labourLedger';
+import { ACTIVITY_LABEL, addDaysIso, buildLedger, monthKey, weekStartIso, type Activity, type LedgerRow, type LedgerTotals } from '@/domain/labourLedger';
 
 /** Read-only labour / production queries. Balances are derived from the rows every time. */
 
 export interface GroupRow {
   id: string; name: string; contactPerson: string | null; phone: string | null; defaultRatePaise: number; unit: string; workCategory: string | null;
-  joinedDate: string | null; isActive: boolean; notes: string | null;
+  joinedDate: string | null; isActive: boolean; notes: string | null; ratePer: number; loadingRatePaise: number; loadingRatePer: number; loadingUnit: string | null;
 }
 const groupOf = (r: Plain): GroupRow => ({
   id: r.id as string, name: r.name as string, contactPerson: (r.contact_person as string) ?? null, phone: (r.phone as string) ?? null,
   defaultRatePaise: Number(r.default_rate_paise), unit: r.unit as string, workCategory: (r.work_category as string) ?? null,
   joinedDate: (r.joined_date as string) ?? null, isActive: !!r.is_active, notes: (r.notes as string) ?? null,
+  ratePer: Number(r.rate_per ?? 1) || 1, loadingRatePaise: Number(r.loading_rate_paise ?? 0), loadingRatePer: Number(r.loading_rate_per ?? 1) || 1, loadingUnit: (r.loading_unit as string) ?? null,
 });
 
 export async function listGroups(db: Db, includeInactive = true): Promise<GroupRow[]> {
@@ -25,18 +26,20 @@ export async function getGroup(db: Db, id: string): Promise<GroupRow | null> {
 }
 
 export interface GroupSummary extends GroupRow {
+  /** What the crew did today, one line per kind of work (so a split day shows who did what). */
+  todayWork: { activity: Activity; labourers: number; quantityMilli: number; unit: string; costPaise: number }[];
   memberCount: number; presentToday: number; todayQtyMilli: number; todayCostPaise: number;
   earnedPaise: number; paidPaise: number; balancePaise: number; lastPaymentDate: string | null; totals: LedgerTotals;
 }
 
 async function ledgerSources(db: Db, groupId: string) {
-  const prod = await db.all<Row>(`SELECT id, entry_date, created_at, cost_paise, quantity_milli, rate_paise, unit, product_name, shift FROM production_entries WHERE group_id=? AND deleted_at IS NULL`, [groupId]);
+  const prod = await db.all<Row>(`SELECT id, entry_date, created_at, cost_paise, quantity_milli, rate_paise, rate_per, unit, product_name, shift, activity FROM production_entries WHERE group_id=? AND deleted_at IS NULL`, [groupId]);
   const pays = await db.all<Row>(`SELECT id, payment_date, created_at, amount_paise, payment_type, method, reference FROM labour_payments WHERE group_id=? AND deleted_at IS NULL`, [groupId]);
   const q = (milli: number) => (milli / 1000).toLocaleString('en-IN', { maximumFractionDigits: 3 });
   return {
     production: prod.map((p) => ({
       id: p.id as string, date: p.entry_date as string, createdAt: p.created_at as string, amountPaise: Number(p.cost_paise),
-      description: `Production · ${q(Number(p.quantity_milli))} ${String(p.unit)}${p.product_name ? ` ${String(p.product_name)}` : ''} @ ₹${(Number(p.rate_paise) / 100).toFixed(2)}${p.shift ? ` · ${String(p.shift)}` : ''}`,
+      description: `${ACTIVITY_LABEL[(p.activity as Activity) ?? 'production'] ?? 'Production'} · ${q(Number(p.quantity_milli))} ${String(p.unit)}${p.product_name ? ` ${String(p.product_name)}` : ''} @ ₹${(Number(p.rate_paise) / 100).toFixed(2)}${Number(p.rate_per) > 1 ? ` per ${Number(p.rate_per)}` : ''}${p.shift ? ` · ${String(p.shift)}` : ''}`,
     })),
     payments: pays.map((p) => ({
       id: p.id as string, date: p.payment_date as string, createdAt: p.created_at as string, amountPaise: Number(p.amount_paise),
@@ -64,9 +67,10 @@ export async function groupSummaries(db: Db, today: string, includeInactive = fa
       `SELECT COUNT(DISTINCT m.id) AS n FROM labour_group_memberships ms JOIN labour_members m ON m.id = ms.member_id
         WHERE ms.group_id=? AND ms.deleted_at IS NULL AND m.deleted_at IS NULL AND m.is_active=1 AND ms.to_date IS NULL`, [g.id]);
     const pr = await db.first<{ n: number }>(`SELECT COUNT(*) AS n FROM labour_attendance WHERE group_id=? AND attendance_date=? AND present=1 AND deleted_at IS NULL`, [g.id, today]);
-    const td = await db.first<{ q: number | null; c: number | null }>(`SELECT SUM(quantity_milli) q, SUM(cost_paise) c FROM production_entries WHERE group_id=? AND entry_date=? AND deleted_at IS NULL`, [g.id, today]);
+    const td = await db.first<{ q: number | null; c: number | null }>(`SELECT SUM(CASE WHEN activity='production' THEN quantity_milli ELSE 0 END) q, SUM(cost_paise) c FROM production_entries WHERE group_id=? AND entry_date=? AND deleted_at IS NULL`, [g.id, today]);
+    const split = await db.all<Row>(`SELECT activity, SUM(labourers_present) n, SUM(quantity_milli) q, SUM(cost_paise) c, MAX(unit) u FROM production_entries WHERE group_id=? AND entry_date=? AND deleted_at IS NULL GROUP BY activity`, [g.id, today]);
     out.push({
-      ...g, memberCount: Number(mc?.n ?? 0), presentToday: Number(pr?.n ?? 0), todayQtyMilli: Number(td?.q ?? 0), todayCostPaise: Number(td?.c ?? 0),
+      ...g, todayWork: split.map((r) => ({ activity: r.activity as Activity, labourers: Number(r.n ?? 0), quantityMilli: Number(r.q ?? 0), unit: r.u as string, costPaise: Number(r.c ?? 0) })), memberCount: Number(mc?.n ?? 0), presentToday: Number(pr?.n ?? 0), todayQtyMilli: Number(td?.q ?? 0), todayCostPaise: Number(td?.c ?? 0),
       earnedPaise: totals.earnedPaise, paidPaise: totals.paidPaise, balancePaise: totals.balancePaise, lastPaymentDate: totals.lastPaymentDate, totals,
     });
   }
@@ -111,6 +115,7 @@ export async function attendanceFor(db: Db, groupId: string, date: string): Prom
 export interface ProductionRow {
   id: string; date: string; startTime: string | null; endTime: string | null; groupId: string; groupName: string; productId: string | null; productName: string | null;
   labourers: number; quantityMilli: number; unit: string; ratePaise: number; costPaise: number; shift: string | null; notes: string | null;
+  activity: Activity; ratePer: number; tripId: string | null;
 }
 
 export async function listProduction(db: Db, f: { from?: string; to?: string; groupId?: string } = {}): Promise<ProductionRow[]> {
@@ -126,6 +131,7 @@ export async function listProduction(db: Db, f: { from?: string; to?: string; gr
     id: r.id as string, date: r.entry_date as string, startTime: (r.start_time as string) ?? null, endTime: (r.end_time as string) ?? null, groupId: r.group_id as string,
     groupName: r.gname as string, productId: (r.product_id as string) ?? null, productName: (r.product_name as string) ?? null, labourers: Number(r.labourers_present),
     quantityMilli: Number(r.quantity_milli), unit: r.unit as string, ratePaise: Number(r.rate_paise), costPaise: Number(r.cost_paise), shift: (r.shift as string) ?? null, notes: (r.notes as string) ?? null,
+    activity: ((r.activity as Activity) ?? 'production'), ratePer: Number(r.rate_per ?? 1) || 1, tripId: (r.trip_id as string) ?? null,
   }));
 }
 
@@ -166,7 +172,7 @@ export interface TrendPoint { key: string; label: string; qtyMilli: number; cost
 export async function trend(db: Db, from: string, to: string, period: Period, groupId?: string): Promise<TrendPoint[]> {
   const g = groupId ? ' AND group_id = ?' : '';
   const a = groupId ? [from, to, groupId] : [from, to];
-  const prod = await db.all<Row>(`SELECT entry_date d, SUM(quantity_milli) q, SUM(cost_paise) c FROM production_entries WHERE deleted_at IS NULL AND entry_date BETWEEN ? AND ?${g} GROUP BY entry_date`, a);
+  const prod = await db.all<Row>(`SELECT entry_date d, SUM(CASE WHEN activity='production' THEN quantity_milli ELSE 0 END) q, SUM(cost_paise) c FROM production_entries WHERE deleted_at IS NULL AND entry_date BETWEEN ? AND ?${g} GROUP BY entry_date`, a);
   const pay = await db.all<Row>(`SELECT payment_date d, SUM(amount_paise) p FROM labour_payments WHERE deleted_at IS NULL AND payment_date BETWEEN ? AND ?${g} GROUP BY payment_date`, a);
   const keyOf = (d: string) => (period === 'day' ? d : period === 'week' ? weekStartIso(d) : monthKey(d));
   const map = new Map<string, TrendPoint>();

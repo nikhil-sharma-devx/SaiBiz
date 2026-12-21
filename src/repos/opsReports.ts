@@ -118,7 +118,7 @@ export async function buildOpsReport(db: Db, key: OpsReportKey, r: { from: strin
 
     // -------------------------------------------------------------- production
     case 'prod_daily': case 'prod_week': case 'prod_month': {
-      const days = await db.all<Row>(`SELECT entry_date d, COUNT(*) n, SUM(quantity_milli) q, SUM(cost_paise) c FROM production_entries WHERE deleted_at IS NULL AND entry_date BETWEEN ? AND ?${gFilter} GROUP BY entry_date ORDER BY entry_date`, gArgs([r.from, r.to]));
+      const days = await db.all<Row>(`SELECT entry_date d, COUNT(*) n, SUM(CASE WHEN activity='production' THEN quantity_milli ELSE 0 END) q, SUM(cost_paise) c FROM production_entries WHERE deleted_at IS NULL AND entry_date BETWEEN ? AND ?${gFilter} GROUP BY entry_date ORDER BY entry_date`, gArgs([r.from, r.to]));
       const keyOf = (d: string) => (key === 'prod_daily' ? d : key === 'prod_week' ? weekStartIso(d) : monthKey(d));
       const m = new Map<string, { n: number; q: number; c: number }>();
       for (const x of days) { const k = keyOf(x.d as string); const v = m.get(k) ?? { n: 0, q: 0, c: 0 }; v.n += Number(x.n); v.q += Number(x.q); v.c += Number(x.c); m.set(k, v); }
@@ -134,13 +134,13 @@ export async function buildOpsReport(db: Db, key: OpsReportKey, r: { from: strin
       return out([T('Date'), T('Time'), T('Group'), Q('Quantity'), M('Labour cost')], rows, ['Total', '', '', sum(rows, 3), sum(rows, 4)]);
     }
     case 'prod_shift': {
-      const rows = (await db.all<Row>(`SELECT COALESCE(shift,'No shift') s, COUNT(*) n, SUM(quantity_milli) q, SUM(cost_paise) c FROM production_entries WHERE deleted_at IS NULL AND entry_date BETWEEN ? AND ?${gFilter} GROUP BY COALESCE(shift,'No shift') ORDER BY s`, gArgs([r.from, r.to])))
+      const rows = (await db.all<Row>(`SELECT COALESCE(shift,'No shift') s, COUNT(*) n, SUM(CASE WHEN activity='production' THEN quantity_milli ELSE 0 END) q, SUM(cost_paise) c FROM production_entries WHERE deleted_at IS NULL AND entry_date BETWEEN ? AND ?${gFilter} GROUP BY COALESCE(shift,'No shift') ORDER BY s`, gArgs([r.from, r.to])))
         .map((x) => [x.s as string, Number(x.n), Number(x.q), Number(x.c)]);
       return out([T('Shift'), N('Entries'), Q('Quantity'), M('Labour cost')], rows, ['Total', sum(rows, 1), sum(rows, 2), sum(rows, 3)]);
     }
     case 'prod_group': case 'prod_cost': {
       const rows = (await db.all<Row>(
-        `SELECT g.name gn, COUNT(DISTINCT e.entry_date) days, SUM(e.quantity_milli) q, SUM(e.cost_paise) c FROM production_entries e JOIN labour_groups g ON g.id=e.group_id
+        `SELECT g.name gn, COUNT(DISTINCT e.entry_date) days, SUM(CASE WHEN e.activity='production' THEN e.quantity_milli ELSE 0 END) q, SUM(e.cost_paise) c FROM production_entries e JOIN labour_groups g ON g.id=e.group_id
           WHERE e.deleted_at IS NULL AND e.entry_date BETWEEN ? AND ? GROUP BY e.group_id ORDER BY g.name`, [r.from, r.to]))
         .map((x) => key === 'prod_cost'
           ? [x.gn as string, Number(x.q), Number(x.q) ? Math.round((Number(x.c) * 1000) / Number(x.q)) : 0, Number(x.c)]
@@ -150,7 +150,7 @@ export async function buildOpsReport(db: Db, key: OpsReportKey, r: { from: strin
         : out([T('Group'), N('Working days'), Q('Quantity'), Q('Average / day')], rows, ['Total', sum(rows, 1), sum(rows, 2), '']);
     }
     case 'prod_product': {
-      const rows = (await db.all<Row>(`SELECT COALESCE(product_name,'(not specified)') p, unit, SUM(quantity_milli) q, SUM(cost_paise) c FROM production_entries WHERE deleted_at IS NULL AND entry_date BETWEEN ? AND ?${gFilter} GROUP BY COALESCE(product_name,'(not specified)'), unit ORDER BY p`, gArgs([r.from, r.to])))
+      const rows = (await db.all<Row>(`SELECT COALESCE(product_name,'(not specified)') p, unit, SUM(CASE WHEN activity='production' THEN quantity_milli ELSE 0 END) q, SUM(cost_paise) c FROM production_entries WHERE deleted_at IS NULL AND entry_date BETWEEN ? AND ?${gFilter} GROUP BY COALESCE(product_name,'(not specified)'), unit ORDER BY p`, gArgs([r.from, r.to])))
         .map((x) => [`${String(x.p)} (${String(x.unit)})`, Number(x.q), Number(x.c)]);
       return out([T('Product'), Q('Quantity'), M('Labour cost')], rows, ['Total', '', sum(rows, 2)]);
     }

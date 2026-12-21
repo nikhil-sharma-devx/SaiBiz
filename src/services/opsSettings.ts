@@ -14,6 +14,8 @@ export interface OpsSettings {
   individualAttendance: boolean;
   linkProduction: boolean;
   linkBilling: boolean;
+  /** Standalone transport trips (not tied to an invoice or purchase bill) move stock by default. */
+  linkTransport: boolean;
   allowNegativeStock: boolean;
   /** Stock at or below this (milli-units) is "low". 0 = no alert. */
   lowStockMilli: number;
@@ -21,7 +23,7 @@ export interface OpsSettings {
 
 export const OPS_DEFAULTS: OpsSettings = {
   defaultRatePaise: 0, defaultUnit: 'Pcs', hourlyTracking: false, shiftTracking: false, individualAttendance: true,
-  linkProduction: false, linkBilling: true, allowNegativeStock: false, lowStockMilli: 0,
+  linkProduction: false, linkBilling: true, linkTransport: true, allowNegativeStock: false, lowStockMilli: 0,
 };
 
 const KEY = 'ops';
