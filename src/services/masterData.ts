@@ -1,4 +1,4 @@
-import { getRow, saveRow, softDeleteRow, type Plain, type StoreEnv } from '@/db/rowStore';
+import { getRow, restoreRow, saveRow, softDeleteRow, type Plain, type StoreEnv } from '@/db/rowStore';
 import { parsePercentToBp, parseQtyToMilli, parseRupeesToPaise } from '@/domain/money';
 import { stateCodeFromGstin, GST_STATE_CODES } from '@/domain/gst';
 import { assertCanRemove } from './stockService';
@@ -51,6 +51,9 @@ export async function saveExpense(env: StoreEnv, v: ExpenseForm, id?: string): P
   });
 }
 export const deleteExpense = (env: StoreEnv, id: string) => softDeleteRow(env, 'expenses', id);
+/** Undo of delete (the rows are soft-deleted, so this brings them back exactly as they were). */
+export const restoreProduct = (env: StoreEnv, id: string) => restoreRow(env, 'products', id);
+export const restoreExpense = (env: StoreEnv, id: string) => restoreRow(env, 'expenses', id);
 
 export type ManualStockType = 'opening' | 'production' | 'manual_in' | 'manual_out' | 'damaged' | 'correction' | 'adjustment' | 'consumption';
 
@@ -92,6 +95,17 @@ export async function voidStockMovement(env: StoreEnv, id: string): Promise<true
   await env.db.transaction(async () => {
     if (Number(m.quantity_milli) > 0) await assertCanRemove(env, String(m.product_id), Number(m.quantity_milli), 'this product');
     await saveRow(env, 'stock_movements', { id, deleted_at: env.clock.now() }, { inTx: true });
+  });
+  return true;
+}
+
+/** Undo of `voidStockMovement`. Re-checks stock so an undo can never push a product below zero. */
+export async function restoreStockMovement(env: StoreEnv, id: string): Promise<true> {
+  const m = await getRow(env.db, 'stock_movements', id);
+  if (!m || !m.deleted_at) throw new Error('Stock entry not found');
+  await env.db.transaction(async () => {
+    if (Number(m.quantity_milli) < 0) await assertCanRemove(env, String(m.product_id), -Number(m.quantity_milli), 'this product');
+    await restoreRow(env, 'stock_movements', id, { inTx: true });
   });
   return true;
 }

@@ -1,4 +1,4 @@
-import { getRow, saveRow, type Plain, type StoreEnv } from '@/db/rowStore';
+import { getRow, restoreRow, saveRow, type Plain, type StoreEnv } from '@/db/rowStore';
 import type { Row } from '@/db/types';
 import { parseQtyToMilli, parseRupeesToPaise } from '@/domain/money';
 import { PAYMENT_TYPES, productionCostPaise, type PaymentType } from '@/domain/labourLedger';
@@ -204,6 +204,23 @@ export async function voidProduction(env: StoreEnv, id: string): Promise<true> {
   return true;
 }
 
+/** Undo of `voidProduction`: brings the entry back and the stock-in that went with it. */
+export async function restoreProduction(env: StoreEnv, id: string): Promise<true> {
+  await env.db.transaction(async () => {
+    const e = await getRow(env.db, 'production_entries', id);
+    if (!e || !e.deleted_at) throw new LabourError('Production entry not found');
+    await restoreRow(env, 'production_entries', id, { inTx: true });
+    const key = `production:${id}`;
+    const live = await env.db.first(`SELECT 1 FROM stock_movements WHERE source_key=? AND deleted_at IS NULL`, [key]);
+    if (!live) {
+      const gone = await env.db.first<Row>(`SELECT id FROM stock_movements WHERE source_key=? AND deleted_at IS NOT NULL ORDER BY deleted_at DESC LIMIT 1`, [key]);
+      if (gone) await restoreRow(env, 'stock_movements', gone.id as string, { inTx: true });
+    }
+    await syncProductionStock(env, { ...e, deleted_at: null });
+  });
+  return true;
+}
+
 // ------------------------------------------------------------------ payments
 export interface LabourPaymentInput { groupId: string; date: string; amount: string; method?: string; reference?: string; type?: PaymentType; notes?: string }
 
@@ -218,6 +235,14 @@ export async function addLabourPayment(env: StoreEnv, p: LabourPaymentInput): Pr
   return saveRow(env, 'labour_payments', {
     group_id: p.groupId, payment_date: p.date, amount_paise: amount, method: nz(p.method) ?? 'Cash', reference: nz(p.reference), payment_type: type, notes: nz(p.notes),
   });
+}
+
+/** Undo of `voidLabourPayment`. */
+export async function restoreLabourPayment(env: StoreEnv, id: string): Promise<true> {
+  const x = await getRow(env.db, 'labour_payments', id);
+  if (!x || !x.deleted_at) throw new LabourError('Payment not found');
+  await restoreRow(env, 'labour_payments', id);
+  return true;
 }
 
 export async function voidLabourPayment(env: StoreEnv, id: string): Promise<true> {

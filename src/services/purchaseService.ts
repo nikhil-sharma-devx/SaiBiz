@@ -1,4 +1,4 @@
-import { decodeRow, getRow, saveRow, type Plain, type StoreEnv } from '@/db/rowStore';
+import { decodeRow, getRow, restoreRow, saveRow, type Plain, type StoreEnv } from '@/db/rowStore';
 import type { Db, Row } from '@/db/types';
 import { determineSupplyType } from '@/domain/gst';
 import { formatINR } from '@/domain/money';
@@ -183,6 +183,20 @@ async function companyIdOf(env: StoreEnv): Promise<string> {
 
 export const savePurchaseDraft = (env: StoreEnv, i: PurchaseInput) => writePurchase(env, i, 'draft');
 export const finalizePurchase = (env: StoreEnv, i: PurchaseInput) => writePurchase(env, i, 'finalized');
+
+/** Undo of `deletePurchaseDraft`. */
+export async function restorePurchaseDraft(env: StoreEnv, id: string): Promise<void> {
+  await env.db.transaction(async () => {
+    const p = await getRow(env.db, 'purchases', id);
+    if (!p || !p.deleted_at) throw new PurchaseError('Draft not found');
+    if (p.status !== 'draft') throw new PurchaseError('Only drafts can be restored');
+    for (const r of await env.db.all<Row>(`SELECT id FROM purchase_items WHERE purchase_id=? AND deleted_at=?`, [id, p.deleted_at as string])) {
+      await restoreRow(env, 'purchase_items', r.id as string, { inTx: true });
+    }
+    await restoreRow(env, 'purchases', id, { inTx: true });
+    await audit(env, id, 'draft_restored');
+  });
+}
 
 export async function deletePurchaseDraft(env: StoreEnv, id: string): Promise<void> {
   await env.db.transaction(async () => {
