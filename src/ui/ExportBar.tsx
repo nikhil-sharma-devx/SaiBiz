@@ -11,19 +11,20 @@ import { toastError } from './toast';
  * Generate PDF / Excel on demand, then Save / Share / WhatsApp the actual file.
  * Documents are generated only when asked, never in the background.
  */
-export function ExportBar({ makePdf, makeXlsx, message, disabled }: {
+export function ExportBar({ makePdf, makeXlsx, makeJson, message, disabled }: {
   makePdf?: () => Promise<GeneratedFile[]>;
   makeXlsx?: () => Promise<GeneratedFile>;
+  makeJson?: () => Promise<GeneratedFile>;
   message: string;
   disabled?: boolean;
 }) {
   const [files, setFiles] = useState<GeneratedFile[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
 
-  const gen = async (kind: 'pdf' | 'xlsx') => {
+  const gen = async (kind: 'pdf' | 'xlsx' | 'json') => {
     setBusy(kind); setFiles([]);
     try {
-      const out = kind === 'pdf' ? await makePdf!() : [await makeXlsx!()];
+      const out = kind === 'pdf' ? await makePdf!() : [await (kind === 'json' ? makeJson! : makeXlsx!)()];
       setFiles(out);
       if (out.length > 1) notify(`Large export split into ${out.length} files to keep it reliable.`);
     } catch (e) { toastError('Could not generate the file', (e as Error).message); } finally { setBusy(null); }
@@ -38,6 +39,7 @@ export function ExportBar({ makePdf, makeXlsx, message, disabled }: {
       <Row>
         {makePdf ? <Button mode="contained" icon="file-pdf-box" style={{ flex: 1 }} loading={busy === 'pdf'} disabled={!!busy || disabled} onPress={() => gen('pdf')}>Generate PDF</Button> : null}
         {makeXlsx ? <Button mode="contained" icon="file-excel" style={{ flex: 1 }} loading={busy === 'xlsx'} disabled={!!busy || disabled} onPress={() => gen('xlsx')}>Generate Excel</Button> : null}
+        {makeJson ? <Button mode="contained" icon="code-json" style={{ flex: 1 }} loading={busy === 'json'} disabled={!!busy || disabled} onPress={() => gen('json')}>Generate JSON</Button> : null}
       </Row>
       {files.map((f) => (
         <Card key={f.uri} style={{ padding: 12 }}>
