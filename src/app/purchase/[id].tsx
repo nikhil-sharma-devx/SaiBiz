@@ -1,18 +1,16 @@
 import React, { useState } from 'react';
 import { View } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import { Button, Dialog, Portal, Text, TextInput } from 'react-native-paper';
-import { Card, Chip, KeyValue, Loading, Money, Row, Screen, SectionCard, SegmentRow, statusTone } from '@/ui/components';
+import { Dialog, Portal, Text, TextInput } from 'react-native-paper';
+import { Card, Chip, KeyValue, Loading, Money, Row, Screen, SectionCard, SegmentRow, statusTone, Button } from '@/ui/components';
 import { DateField } from '@/ui/DateField';
 import { InfoTip } from '@/ui/InfoTip';
-import { colors, spacing } from '@/ui/theme';
-import { confirm, dmy, todayIso, useAction, useDbQuery } from '@/ui/hooks';
+import { colors, spacing, typo } from '@/ui/theme';
+import { dmy, todayIso, useAction, useDbQuery, useUndoable } from '@/ui/hooks';
 import { useSession } from '@/state/session';
 import { formatINR, parseQtyToMilli, parseRupeesToPaise } from '@/domain/money';
 import { ITC_LABELS, type ItcStatus } from '@/domain/purchaseCalc';
-import {
-  cancelPurchase, deletePurchaseDraft, getPurchaseFull, purchaseBalance, recordPurchasePayment, recordPurchaseReturn, setItcClaim, setItemItc, setReconciliation, voidPurchasePayment,
-} from '@/services/purchaseService';
+import { cancelPurchase, deletePurchaseDraft, getPurchaseFull, purchaseBalance, recordPurchasePayment, recordPurchaseReturn, setItcClaim, setItemItc, setReconciliation, voidPurchasePayment, restorePurchaseDraft } from '@/services/purchaseService';
 
 const METHODS = ['Cash', 'UPI', 'Bank transfer', 'Cheque'];
 const ITC_OPTIONS = (['pending', 'eligible', 'ineligible'] as ItcStatus[]).map((v) => ({ value: v, label: ITC_LABELS[v] }));
@@ -24,6 +22,7 @@ export default function PurchaseDetail() {
   const router = useRouter();
   const env = useSession((s) => s.env)!;
   const run = useAction();
+  const undoable = useUndoable();
   const { data, reload } = useDbQuery(async (db) => {
     const full = await getPurchaseFull(db, id);
     return full ? { full, bal: await purchaseBalance(db, id, todayIso()) } : null;
@@ -51,7 +50,7 @@ export default function PurchaseDetail() {
       <Card style={{ marginBottom: spacing.md }}>
         <Row>
           <View style={{ flex: 1 }}>
-            <Text style={{ fontWeight: '700', fontSize: 16 }}>{p.supplier_name as string}</Text>
+            <Text style={{ ...typo.headline, fontWeight: '700' }}>{p.supplier_name as string}</Text>
             <Text style={{ color: colors.muted }}>{[p.supplier_gstin, `Dated ${dmy(p.purchase_date as string)}`, p.due_date ? `Due ${dmy(p.due_date as string)}` : null].filter(Boolean).join(' · ')}</Text>
           </View>
           <Chip label={String(p.status).replace(/^./, (c) => c.toUpperCase())} tone={statusTone(p.status as string === 'finalized' ? 'issued' : (p.status as string))} />
@@ -68,7 +67,7 @@ export default function PurchaseDetail() {
             <KeyValue k="Paid" v={formatINR(bal.paidPaise)} />
             {bal.returnedPaise > 0 ? <KeyValue k="Returned (credit notes)" v={formatINR(bal.returnedPaise)} /> : null}
             <KeyValue k={bal.status === 'overdue' ? 'Payable (overdue)' : 'Payable'} v={<Money paise={bal.outstandingPaise} bold color={bal.outstandingPaise > 0 ? colors.red : colors.green} />} bold />
-            {bal.overpaidPaise > 0 ? <Text style={{ color: colors.orange, fontSize: 12 }}>Supplier holds {formatINR(bal.overpaidPaise)} credit because of a return after payment.</Text> : null}
+            {bal.overpaidPaise > 0 ? <Text style={{ color: colors.orange, ...typo.caption }}>Supplier holds {formatINR(bal.overpaidPaise)} credit because of a return after payment.</Text> : null}
           </>) : null}
         </View>
       </Card>
@@ -76,7 +75,7 @@ export default function PurchaseDetail() {
       {p.status === 'draft' ? (
         <Row style={{ marginBottom: spacing.md }}>
           <Button mode="contained" style={{ flex: 1 }} onPress={() => router.push({ pathname: '/purchase-edit', params: { id } })}>Edit draft</Button>
-          <Button textColor={colors.red} onPress={async () => { if (await confirm('Delete draft?', 'This draft will be removed.', 'Delete', true)) { await run(() => deletePurchaseDraft(env, id)); router.back(); } }}>Delete</Button>
+          <Button textColor={colors.red} onPress={async () => { if (await undoable(() => deletePurchaseDraft(env, id), () => restorePurchaseDraft(env, id), 'Draft deleted')) router.back(); }}>Delete</Button>
         </Row>
       ) : null}
       {finalized ? (
@@ -97,18 +96,18 @@ export default function PurchaseDetail() {
                 <Text style={{ flex: 1, fontWeight: '600' }}>{i.name as string}</Text>
                 <Money paise={Number(i.line_total_paise)} />
               </Row>
-              <Text style={{ color: colors.muted, fontSize: 12 }}>
+              <Text style={{ color: colors.muted, ...typo.caption }}>
                 {Number(i.quantity_milli) / 1000} {i.uom as string} × {formatINR(Number(i.rate_paise))}{Number(i.discount_paise) ? ` − ${formatINR(Number(i.discount_paise))} discount` : ''} · GST {formatINR(tax)}
               </Text>
               <Row style={{ marginTop: 4 }}>
                 <Chip label={`ITC: ${ITC_LABELS[i.itc_status as ItcStatus]}`} tone={itcTone(i.itc_status as string)} />
                 {p.status !== 'cancelled' && tax > 0 ? <Button compact onPress={() => { setText((i.itc_reason as string) ?? ''); setDlg({ itcItem: i.id as string, status: i.itc_status as ItcStatus, reason: '' }); }}>Change</Button> : null}
               </Row>
-              {i.itc_reason ? <Text style={{ color: colors.muted, fontSize: 12 }}>Reason: {i.itc_reason as string}</Text> : null}
+              {i.itc_reason ? <Text style={{ color: colors.muted, ...typo.caption }}>Reason: {i.itc_reason as string}</Text> : null}
             </View>
           );
         })}
-        <Text style={{ color: colors.orange, fontSize: 12 }}>Recording purchase GST does not automatically make it claimable. Verify eligibility and supplier invoice details with your accountant.</Text>
+        <Text style={{ color: colors.orange, ...typo.caption }}>Recording purchase GST does not automatically make it claimable. Verify eligibility and supplier invoice details with your accountant.</Text>
       </SectionCard>
 
       {finalized ? (
@@ -120,7 +119,7 @@ export default function PurchaseDetail() {
           <Button mode="outlined" onPress={() => (p.itc_claim_status === 'claimed' ? act(() => setItcClaim(env, id, { status: 'not_claimed' })) : setDlg('claim'))}>
             {p.itc_claim_status === 'claimed' ? 'Mark as not claimed' : 'Mark eligible ITC as claimed'}
           </Button>
-          <Text style={{ fontSize: 12, color: colors.muted }}>Matching with the supplier&apos;s filed return (your own check)</Text>
+          <Text style={{ ...typo.caption, color: colors.muted }}>Matching with the supplier&apos;s filed return (your own check)</Text>
           <SegmentRow value={p.reconciliation_status as 'unreconciled' | 'matched' | 'mismatch'} onChange={(v) => run(() => setReconciliation(env, id, v)).then(reload)}
             options={[{ value: 'unreconciled', label: 'Not checked' }, { value: 'matched', label: 'Matched' }, { value: 'mismatch', label: 'Mismatch' }]} />
         </SectionCard>
@@ -130,7 +129,7 @@ export default function PurchaseDetail() {
         <SectionCard title="Payments made">
           {full.payments.map((x) => (
             <Row key={x.id as string}>
-              <View style={{ flex: 1 }}><Text>{dmy(x.payment_date as string)} · {x.method as string}</Text>{x.reference ? <Text style={{ color: colors.muted, fontSize: 12 }}>{x.reference as string}</Text> : null}</View>
+              <View style={{ flex: 1 }}><Text>{dmy(x.payment_date as string)} · {x.method as string}</Text>{x.reference ? <Text style={{ color: colors.muted, ...typo.caption }}>{x.reference as string}</Text> : null}</View>
               <Money paise={Number(x.amount_paise)} />
               <Button compact textColor={colors.red} onPress={() => { setText(''); setDlg({ void: x.id as string }); }}>Void</Button>
             </Row>
@@ -143,7 +142,7 @@ export default function PurchaseDetail() {
         </SectionCard>
       ) : null}
       <SectionCard title="History" collapsible initiallyOpen={false}>
-        {full.audit.map((a) => <Text key={a.id as string} style={{ fontSize: 12 }}>{dmy(String(a.created_at).slice(0, 10))} · {String(a.action).replace(/_/g, ' ')}</Text>)}
+        {full.audit.map((a) => <Text key={a.id as string} style={{ ...typo.caption }}>{dmy(String(a.created_at).slice(0, 10))} · {String(a.action).replace(/_/g, ' ')}</Text>)}
       </SectionCard>
 
       <Portal>
@@ -174,7 +173,7 @@ export default function PurchaseDetail() {
         </Dialog>
         <Dialog visible={dlg === 'claim'} onDismiss={close}>
           <Dialog.Title>Mark as claimed</Dialog.Title>
-          <Dialog.Content><TextInput mode="outlined" dense label="Return month (YYYY-MM)" value={period} onChangeText={setPeriod} /><Text style={{ fontSize: 12, color: colors.muted, marginTop: 6 }}>This only records your own note. SaiBiz does not file anything with the GST portal.</Text></Dialog.Content>
+          <Dialog.Content><TextInput mode="outlined" dense label="Return month (YYYY-MM)" value={period} onChangeText={setPeriod} /><Text style={{ ...typo.caption, color: colors.muted, marginTop: 6 }}>This only records your own note. SaiBiz does not file anything with the GST portal.</Text></Dialog.Content>
           <Dialog.Actions><Button onPress={close}>Cancel</Button><Button onPress={() => act(() => setItcClaim(env, id, { status: 'claimed', period }))}>Save</Button></Dialog.Actions>
         </Dialog>
         <Dialog visible={!!dlg && typeof dlg === 'object' && 'void' in dlg} onDismiss={close}>
@@ -197,7 +196,7 @@ function ItcDialog({ dlg, text, setText, setDlg, close, onSave }: { dlg: Dlg; te
       <Dialog.Content style={{ gap: 8 }}>
         {d ? <SegmentRow value={d.status} onChange={(v) => setDlg({ ...d, status: v })} options={ITC_OPTIONS} /> : null}
         <TextInput mode="outlined" dense label={d?.status === 'ineligible' ? 'Reason it is ineligible' : 'Note (optional)'} value={text} onChangeText={setText} />
-        <Text style={{ fontSize: 12, color: colors.muted }}>If unsure, keep it as Pending verification and ask your accountant.</Text>
+        <Text style={{ ...typo.caption, color: colors.muted }}>If unsure, keep it as Pending verification and ask your accountant.</Text>
       </Dialog.Content>
       <Dialog.Actions><Button onPress={close}>Cancel</Button><Button onPress={() => d && onSave(d.itcItem, d.status, text)}>Save</Button></Dialog.Actions>
     </Dialog>

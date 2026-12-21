@@ -1,8 +1,8 @@
 import React from 'react';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import { Button, Text } from 'react-native-paper';
-import { Card, EmptyState, KeyValue, Loading, Money, Row, Screen, SectionCard, StatusChip } from '@/ui/components';
-import { colors, spacing } from '@/ui/theme';
+import { Text } from 'react-native-paper';
+import { Card, EmptyState, KeyValue, Loading, Money, Row, Screen, SectionCard, StatusChip, Button } from '@/ui/components';
+import { colors, spacing, typo } from '@/ui/theme';
 import { dmy, useDbQuery } from '@/ui/hooks';
 import { getRow } from '@/db/rowStore';
 import { listCustomers, listInvoices } from '@/repos/queries';
@@ -37,7 +37,7 @@ export default function CustomerDetail() {
       <Row style={{ marginBottom: spacing.md }}>
         {[['Total billed', stats?.billed_paise ?? 0], ['Received', stats?.paid_paise ?? 0], ['Outstanding', stats?.outstanding_paise ?? 0]].map(([k, v]) => (
           <Card key={k as string} style={{ flex: 1, padding: spacing.sm }}>
-            <Text style={{ color: colors.muted, fontSize: 11 }}>{k}</Text>
+            <Text style={{ color: colors.muted, ...typo.caption }}>{k}</Text>
             <Money paise={v as number} bold color={k === 'Outstanding' && (v as number) > 0 ? colors.orange : undefined} />
           </Card>
         ))}

@@ -1,12 +1,12 @@
 import React from 'react';
-import { StyleSheet, View } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
+import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { useRouter } from 'expo-router';
 import { Text } from 'react-native-paper';
-import { ActionTile, Card, Chip, EmptyState, Loading, Money, Reveal, Row, Screen, StatusChip } from '@/ui/components';
-import { EASE_OUT, colors, gradients, radius, shadow, spacing } from '@/ui/theme';
+import { ErrorCard, IconBadge, SectionHeader, Skeleton } from '@/ui/kit';
+import { ActionTile, Card, Chip, EmptyState, Money, Reveal, Row, Screen, StatusChip } from '@/ui/components';
+import { EASE_OUT, colors, layout, radius, shadow, spacing, type, typo } from '@/ui/theme';
 import { useDbQuery, dmy } from '@/ui/hooks';
 import { dashboardStats } from '@/repos/queries';
 import { useSession } from '@/state/session';
@@ -19,11 +19,9 @@ type Icon = keyof typeof MaterialCommunityIcons.glyphMap;
 function Stat({ icon, label, value, tone, onPress }: { icon: Icon; label: string; value: React.ReactNode; tone?: string; onPress?: () => void }) {
   return (
     <Card onPress={onPress} style={{ flexBasis: '47%', flexGrow: 1, padding: spacing.md, gap: 6 }}>
-      <View style={{ width: 34, height: 34, borderRadius: 11, backgroundColor: colors.blueBg, alignItems: 'center', justifyContent: 'center' }}>
-        <MaterialCommunityIcons name={icon} size={19} color={tone ?? colors.accentDark} />
-      </View>
-      <Text style={{ fontSize: 19, fontWeight: '800', color: tone ?? colors.text }}>{value}</Text>
-      <Text style={{ color: colors.muted, fontSize: 12 }}>{label}</Text>
+      <IconBadge icon={icon} size={34} tone={tone === colors.red ? 'negative' : tone === colors.green ? 'positive' : 'primary'} />
+      <Text style={[type.headline, { color: tone ?? colors.text, fontVariant: ['tabular-nums'] }]}>{value}</Text>
+      <Text style={[type.caption, { color: colors.muted }]}>{label}</Text>
     </Card>
   );
 }
@@ -36,16 +34,18 @@ function Bar({ pct, active, i }: { pct: number; active: boolean; i: number }) {
   const a = useAnimatedStyle(() => ({ transform: [{ scaleY: g.get() }] }));
   return (
     <Animated.View style={[{ width: '100%', height: `${pct}%`, borderRadius: 6, overflow: 'hidden', transformOrigin: 'bottom' }, a]}>
-      {active ? <LinearGradient colors={gradients.cyan} style={StyleSheet.absoluteFill} /> : <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.border }]} />}
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: active ? colors.accent : colors.border }]} />
     </Animated.View>
   );
 }
 
 export default function Dashboard() {
   const router = useRouter();
+  const { width } = useWindowDimensions();
+  const wide = width >= layout.wideBreakpoint;
   const sync = useSession((s) => s.sync);
   const email = useSession((s) => s.email);
-  const { data: s, loading } = useDbQuery((db) => dashboardStats(db));
+  const { data: s, loading, error, reload } = useDbQuery((db) => dashboardStats(db));
   const { data: b } = useDbQuery(async (db) => {
     const today = new Date().toISOString().slice(0, 10);
     const range = resolveRange('this_month', today);
@@ -61,7 +61,19 @@ export default function Dashboard() {
   const syncLine = !sync.online ? 'Offline' : s && s.pendingSync > 0 ? `${s.pendingSync} to sync` : 'Backed up';
   const syncColor = !sync.online ? colors.orange : s && s.pendingSync > 0 ? colors.orange : colors.green;
 
-  if (!s) return <Screen tab><Loading /></Screen>;
+  if (!s) {
+    return (
+      <Screen tab>
+        {error ? <ErrorCard message="Could not load your dashboard." onRetry={reload} /> : (
+          <View style={{ gap: spacing.lg }} accessibilityLabel="Loading dashboard">
+            <Skeleton h={168} r={radius.xl} />
+            <View style={{ flexDirection: 'row', gap: 10 }}>{[0, 1, 2, 3].map((i) => <Skeleton key={i} h={88} r={radius.lg} style={{ flex: 1 }} />)}</View>
+            <Skeleton h={44} /><Skeleton h={44} /><Skeleton h={44} />
+          </View>
+        )}
+      </Screen>
+    );
+  }
   const max = Math.max(...s.monthly.map((m) => m.totalPaise), 1);
 
   const insights: string[] = [];
@@ -69,22 +81,21 @@ export default function Dashboard() {
   if (b && b.pay.overdueBills.length > 0) insights.push(`${b.pay.overdueBills.length} overdue supplier bill${b.pay.overdueBills.length > 1 ? 's' : ''}`);
   if (b && b.gst.input.pending.totalPaise > 0) insights.push(`${formatINR(b.gst.input.pending.totalPaise, false)} purchase GST awaiting ITC check`);
 
-  return (
-    <Screen tab>
+  const top = (
+    <>
       <Reveal index={0}>
-        <LinearGradient colors={gradients.hero} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={st.hero}>
-          <View style={st.orbA} /><View style={st.orbB} />
+        <View style={st.hero} accessible accessibilityLabel={`Total billed ${formatINR(s.billedPaise, false)}. Receivable ${formatINR(s.pendingPaise, false)}. GST collected ${formatINR(s.gstPaise, false)}.`}>
           <Row style={{ justifyContent: 'space-between' }}>
-            <Text style={{ color: '#c7cffa', fontWeight: '600' }}>{hello}{who ? `, ${who}` : ''}</Text>
-            <View style={st.syncPill}><View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: syncColor }} /><Text style={{ color: '#fff', fontSize: 11, fontWeight: '700' }}>{syncLine}</Text></View>
+            <Text style={{ color: colors.heroMuted, fontWeight: '500' }}>{hello}{who ? `, ${who}` : ''}</Text>
+            <View style={st.syncPill}><View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: syncColor }} /><Text style={{ color: colors.heroText, ...typo.caption, fontWeight: '600' }}>{syncLine}</Text></View>
           </Row>
-          <Text style={{ color: '#9fb0ee', fontSize: 12, marginTop: 14 }}>Total billed</Text>
+          <Text style={{ color: colors.heroMuted, ...typo.caption, marginTop: 14 }}>Total billed</Text>
           <Text style={st.heroNum} adjustsFontSizeToFit numberOfLines={1}>{formatINR(s.billedPaise, false)}</Text>
           <Row style={{ marginTop: 14, gap: 10 }}>
             <View style={st.heroMini}><Text style={st.heroMiniLabel}>Receivable</Text><Text style={st.heroMiniVal}>{formatINR(s.pendingPaise, false)}</Text></View>
             <View style={st.heroMini}><Text style={st.heroMiniLabel}>GST collected</Text><Text style={st.heroMiniVal}>{formatINR(s.gstPaise, false)}</Text></View>
           </Row>
-        </LinearGradient>
+        </View>
       </Reveal>
 
       <Reveal index={1} style={{ marginTop: spacing.lg }}>
@@ -103,12 +114,14 @@ export default function Dashboard() {
       {insights.length > 0 ? (
         <Reveal index={2} style={{ marginTop: spacing.lg }}>
           <Card style={{ padding: spacing.md, borderColor: colors.orange + '55', gap: 6 }}>
-            <Row><MaterialCommunityIcons name="alert-circle-outline" size={18} color={colors.orange} /><Text style={{ fontWeight: '800', color: colors.orange }}>Needs attention</Text></Row>
+            <Row><MaterialCommunityIcons name="alert-circle-outline" size={18} color={colors.orange} /><Text style={[type.bodyStrong, { color: colors.orange }]}>Needs attention</Text></Row>
             {insights.map((i) => <Text key={i}>{i}</Text>)}
           </Card>
         </Reveal>
       ) : null}
-
+    </>
+  );
+  const statsBlock = (
       <Reveal index={3} style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.lg }}>
         <Stat icon="calendar-today" label="Today" value={s.todayInvoices} />
         <Stat icon="calendar-month-outline" label="This month" value={s.monthInvoices} />
@@ -118,10 +131,11 @@ export default function Dashboard() {
         <Stat icon="cash-minus" label="Payables" value={formatINR(b?.pay.outstandingPaise ?? 0, false)} tone={b?.pay.outstandingPaise ? colors.red : colors.green} onPress={() => router.push('/payables')} />
         <Stat icon="percent-outline" label={b && b.gst.netPositionPaise < 0 ? 'GST credit' : 'GST payable'} value={b ? formatINR(Math.abs(b.gst.netPositionPaise), false) : '-'} tone={b && b.gst.netPositionPaise > 0 ? colors.red : colors.green} onPress={() => router.push('/gst')} />
       </Reveal>
-
+  );
+  const paymentsBlock = (
       <Reveal index={4} style={{ marginTop: spacing.lg }}>
         <Card>
-          <Text variant="titleSmall" style={{ fontWeight: '800', marginBottom: 8 }}>Payments</Text>
+          <Text style={[type.overline, { color: colors.muted, marginBottom: spacing.sm }]}>Payments</Text>
           <Row style={{ flexWrap: 'wrap' }}>
             <Chip label={`Paid ${s.paidCount}`} tone="green" />
             <Chip label={`Partial ${s.partialCount}`} tone="orange" />
@@ -130,10 +144,11 @@ export default function Dashboard() {
           </Row>
         </Card>
       </Reveal>
-
+  );
+  const monthlyBlock = (
       <Reveal index={5} style={{ marginTop: spacing.lg }}>
         <Card>
-          <Text variant="titleSmall" style={{ fontWeight: '800', marginBottom: 12 }}>Monthly billing</Text>
+          <Text style={[type.overline, { color: colors.muted, marginBottom: spacing.md }]}>Monthly billing</Text>
           <View style={{ flexDirection: 'row', alignItems: 'flex-end', height: 120, gap: 5 }} accessibilityLabel="Monthly billing chart">
             {s.monthly.map((m, i) => (
               <View key={m.month} style={{ flex: 1, justifyContent: 'flex-end', height: '100%' }}>
@@ -142,20 +157,18 @@ export default function Dashboard() {
             ))}
           </View>
           <View style={{ flexDirection: 'row', gap: 5, marginTop: 6 }}>
-            {s.monthly.map((m) => <Text key={m.month} style={{ flex: 1, textAlign: 'center', fontSize: 9, color: colors.muted }}>{m.label}</Text>)}
+            {s.monthly.map((m) => <Text key={m.month} style={{ flex: 1, textAlign: 'center', fontSize: 10, color: colors.muted }}>{m.label}</Text>)}
           </View>
         </Card>
       </Reveal>
-
-      <Reveal index={6} style={{ marginTop: spacing.lg, gap: 10 }}>
-        <Row style={{ justifyContent: 'space-between' }}>
-          <Text variant="titleSmall" style={{ fontWeight: '800' }}>Recent</Text>
-          <Text onPress={() => router.push('/(tabs)/invoices')} style={{ color: colors.accentDark, fontWeight: '700' }}>See all</Text>
-        </Row>
+  );
+  const recentBlock = (
+      <Reveal index={6} style={{ marginTop: spacing.lg, gap: spacing.sm }}>
+        <SectionHeader title="Recent" action="See all" onAction={() => router.push('/(tabs)/invoices')} />
         {s.recent.map((r) => (
           <Card key={r.id} onPress={() => router.push(`/invoice/${r.id}`)} style={{ padding: spacing.md }}>
             <Row style={{ justifyContent: 'space-between' }}>
-              <Text style={{ fontWeight: '800' }}>{r.invoice_number ?? 'Draft'}</Text>
+              <Text style={type.bodyStrong}>{r.invoice_number ?? 'Draft'}</Text>
               <Money paise={r.grand_total_paise} bold />
             </Row>
             <Row style={{ justifyContent: 'space-between', marginTop: 2 }}>
@@ -165,17 +178,25 @@ export default function Dashboard() {
           </Card>
         ))}
       </Reveal>
+  );
+
+  return (
+    <Screen tab>
+      {wide ? (
+        <View style={{ flexDirection: 'row', gap: spacing.lg, alignItems: 'flex-start' }}>
+          <View style={{ flex: 1, minWidth: 0 }}>{top}{paymentsBlock}</View>
+          <View style={{ flex: 1, minWidth: 0 }}>{statsBlock}{monthlyBlock}{recentBlock}</View>
+        </View>
+      ) : (<>{top}{statsBlock}{paymentsBlock}{monthlyBlock}{recentBlock}</>)}
     </Screen>
   );
 }
 
 const st = StyleSheet.create({
-  hero: { borderRadius: 26, padding: 20, overflow: 'hidden', ...shadow, shadowColor: '#0a1033', shadowOpacity: 0.35 },
-  orbA: { position: 'absolute', width: 190, height: 190, borderRadius: 95, backgroundColor: '#6d5efc55', right: -50, top: -70 },
-  orbB: { position: 'absolute', width: 120, height: 120, borderRadius: 60, backgroundColor: '#22d3ee33', left: -30, bottom: -50 },
-  heroNum: { color: '#fff', fontSize: 38, fontWeight: '800', letterSpacing: -0.5 },
-  heroMini: { flex: 1, backgroundColor: '#ffffff1c', borderRadius: radius.md, padding: 12, borderWidth: 1, borderColor: '#ffffff22' },
-  heroMiniLabel: { color: '#b3c0f5', fontSize: 11 },
-  heroMiniVal: { color: '#fff', fontWeight: '800', fontSize: 16, marginTop: 2 },
-  syncPill: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#ffffff1f', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999 },
+  hero: { borderRadius: radius.xl, padding: spacing.xl, overflow: 'hidden', backgroundColor: colors.accent, ...shadow },
+  heroNum: { color: colors.heroText, fontSize: 34, fontWeight: '700', letterSpacing: -0.6, fontVariant: ['tabular-nums'] },
+  heroMini: { flex: 1, backgroundColor: colors.heroSoft, borderRadius: radius.md, padding: 12 },
+  heroMiniLabel: { color: colors.heroMuted, ...typo.caption },
+  heroMiniVal: { color: colors.heroText, ...typo.headline, fontWeight: '700', marginTop: 2, fontVariant: ['tabular-nums'] },
+  syncPill: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.heroSoft, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999 },
 });

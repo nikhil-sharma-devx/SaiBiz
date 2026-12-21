@@ -4,7 +4,7 @@ import { Stack, useRouter } from 'expo-router';
 import {Chip as PaperChip, Searchbar, Text } from 'react-native-paper';
 import { Card, Chip, EmptyState, KeyValue, Money, Row, Screen, SectionCard, SegmentRow, Fab } from '@/ui/components';
 import { ExportBar } from '@/ui/ExportBar';
-import { colors, spacing } from '@/ui/theme';
+import { colors, spacing, typo } from '@/ui/theme';
 import { dmy, todayIso, useDbQuery } from '@/ui/hooks';
 import { useSession } from '@/state/session';
 import { listPurchases, type PurchaseListQuery } from '@/repos/purchaseQueries';
@@ -52,7 +52,7 @@ export default function Purchases() {
           {ITC.map((o) => <PaperChip key={o.value} selected={itc === o.value} onPress={() => setItc(o.value)}>{o.label}</PaperChip>)}
           <PaperChip selected={drafts} onPress={() => setDrafts(!drafts)}>Show drafts</PaperChip>
         </ScrollView>
-        <Text style={{ fontSize: 12, color: colors.muted, marginBottom: 4 }}>Sort by</Text>
+        <Text style={{ ...typo.caption, color: colors.muted, marginBottom: 4 }}>Sort by</Text>
         <SegmentRow value={sort} onChange={setSort} options={SORTS} />
 
         <Card style={{ marginVertical: spacing.md }}>
@@ -65,7 +65,7 @@ export default function Purchases() {
             <Row>
               <View style={{ flex: 1 }}>
                 <Text style={{ fontWeight: '700' }}>{String(r.supplier_name)}</Text>
-                <Text style={{ color: colors.muted, fontSize: 12 }}>{`Bill ${r.supplier_invoice_no ?? '(none)'} · ${dmy(r.purchase_date as string)}`}</Text>
+                <Text style={{ color: colors.muted, ...typo.caption }}>{`Bill ${r.supplier_invoice_no ?? '(none)'} · ${dmy(r.purchase_date as string)}`}</Text>
                 <View style={{ flexDirection: 'row', gap: 6, marginTop: 4, flexWrap: 'wrap' }}>
                   {r.status === 'draft' ? <Chip label="Draft" tone="gray" /> : <Chip label={r.payment_status} tone={payTone(r.payment_status)} />}
                   {Number(r.itc_pending_paise) > 0 ? <Chip label="ITC pending" tone="orange" /> : null}
@@ -74,7 +74,7 @@ export default function Purchases() {
               </View>
               <View style={{ alignItems: 'flex-end' }}>
                 <Money paise={Number(r.grand_total_paise)} bold />
-                {r.outstanding_paise > 0 ? <Text style={{ color: colors.red, fontSize: 12 }}>Owe {formatINR(r.outstanding_paise)}</Text> : null}
+                {r.outstanding_paise > 0 ? <Text style={{ color: colors.red, ...typo.caption }}>Owe {formatINR(r.outstanding_paise)}</Text> : null}
               </View>
             </Row>
           </Card>

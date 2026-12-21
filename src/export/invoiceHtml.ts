@@ -95,20 +95,22 @@ export const PAGE_CSS = `
   .small { font-size: 8pt; }
 `;
 
-function taxRows(inv: Plain, summary: Plain[]): { label: string; amount: number }[] {
+/** One ADD line per tax head and rate, built from the items so manual CGST/SGST splits print their real rates. */
+function taxRows(inv: Plain, items: Plain[]): { label: string; amount: number }[] {
   const out: { label: string; amount: number }[] = [];
   const intra = inv.supply_type === 'intra';
-  const rates = summary.filter((s) => Number(s.cgst_paise) + Number(s.sgst_paise) + Number(s.igst_paise) > 0);
-  const push = (head: string, key: 'cgst_paise' | 'sgst_paise' | 'igst_paise', half: boolean) => {
-    if (rates.length === 0) { out.push({ label: `ADD : ${head} @ 0%`, amount: 0 }); return; }
-    for (const r of rates) {
-      const bp = Number(r.gst_rate_bp);
-      const pct = half ? bp / 2 : bp;
-      out.push({ label: `ADD : ${head} @ ${bpToPercent(Math.round(pct))}%`, amount: Number(r[key]) });
+  const heads: { head: string; bp: string; paise: string }[] = intra
+    ? [{ head: 'CGST', bp: 'cgst_bp', paise: 'cgst_paise' }, { head: 'SGST', bp: 'sgst_bp', paise: 'sgst_paise' }]
+    : [{ head: 'IGST', bp: 'igst_bp', paise: 'igst_paise' }];
+  for (const h of heads) {
+    const byRate = new Map<number, number>();
+    for (const it of items) {
+      const paise = Number(it[h.paise]);
+      if (paise > 0) byRate.set(Number(it[h.bp]), (byRate.get(Number(it[h.bp])) ?? 0) + paise);
     }
-  };
-  if (intra) { push('CGST', 'cgst_paise', true); push('SGST', 'sgst_paise', true); }
-  else push('IGST', 'igst_paise', false);
+    if (byRate.size === 0) out.push({ label: `ADD : ${h.head} @ 0%`, amount: 0 });
+    for (const [bp, amount] of [...byRate.entries()].sort((x, y) => x[0] - y[0])) out.push({ label: `ADD : ${h.head} @ ${bpToPercent(bp)}%`, amount });
+  }
   return out;
 }
 
@@ -133,7 +135,7 @@ export function buildInvoiceBody(full: InvoiceFull, copy: CopyKind, assets: PdfA
       <td class="n">${money(it.rate_paise)}</td><td class="n">${money(it.taxable_paise)}</td></tr>`;
   }).join('');
 
-  const tr = taxRows(inv, full.taxSummary);
+  const tr = taxRows(inv, full.items);
   const totalsRows = [
     `<div class="t"><div class="a">Total Amount Before Tax</div><div class="b">${money(inv.taxable_paise)}</div></div>`,
     ...(Number(inv.discount_paise) > 0 ? [`<div class="t"><div class="a">Less : Discount</div><div class="b">- ${money(inv.discount_paise)}</div></div>`] : []),

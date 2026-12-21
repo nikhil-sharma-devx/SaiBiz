@@ -2,9 +2,11 @@ import React, { useState } from 'react';
 import { FlatList, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { IconButton, Searchbar, Text } from 'react-native-paper';
-import { Card, Chip, EmptyState, Row, SegmentRow, StatusChip, Money, Fab } from '@/ui/components';
-import { colors, spacing } from '@/ui/theme';
-import { dmy, useDbQuery } from '@/ui/hooks';
+import { useSession } from '@/state/session';
+import { deleteDraft, restoreDraft } from '@/services/invoiceService';
+import { Card, Chip, EmptyState, Row, SegmentRow, StatusChip, Money, Fab, useRefreshControl } from '@/ui/components';
+import { colors, radius, spacing, typo } from '@/ui/theme';
+import { dmy, useDbQuery, useUndoable } from '@/ui/hooks';
 import { listInvoices, type InvoiceListQuery, type InvoiceSort } from '@/repos/queries';
 
 const FILTERS: { value: NonNullable<InvoiceListQuery['status']>; label: string }[] = [
@@ -16,7 +18,10 @@ const SORTS: { value: InvoiceSort; label: string }[] = [
 ];
 
 export default function Invoices() {
+  const refreshControl = useRefreshControl();
   const router = useRouter();
+  const env = useSession((s) => s.env)!;
+  const undoable = useUndoable();
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState<NonNullable<InvoiceListQuery['status']>>('all');
   const [sort, setSort] = useState<InvoiceSort>('date');
@@ -27,7 +32,7 @@ export default function Invoices() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <View style={{ paddingHorizontal: spacing.md, paddingTop: spacing.md, gap: 4 }}>
-        <Searchbar placeholder="Search invoices" value={search} onChangeText={setSearch} style={{ backgroundColor: colors.card, borderRadius: 18, elevation: 2 }} inputStyle={{ minHeight: 0 }} />
+        <Searchbar placeholder="Search invoices" value={search} onChangeText={setSearch} style={{ backgroundColor: colors.card, borderRadius: radius.lg }} inputStyle={{ minHeight: 0 }} />
         <SegmentRow horizontal value={status} onChange={setStatus} options={FILTERS} />
         <Row>
           <View style={{ flex: 1 }}><SegmentRow horizontal value={sort} onChange={setSort} options={SORTS} /></View>
@@ -36,6 +41,7 @@ export default function Invoices() {
         </Row>
       </View>
       <FlatList
+        refreshControl={refreshControl}
         data={data ?? []}
         keyExtractor={(i) => i.id}
         contentContainerStyle={{ padding: spacing.md, paddingBottom: 180, gap: 8 }}
@@ -43,16 +49,20 @@ export default function Invoices() {
         renderItem={({ item: r }) => (
           <Card onPress={() => router.push(r.status === 'draft' ? `/invoice/new?id=${r.id}` : `/invoice/${r.id}`)} style={{ padding: spacing.md }}>
             <Row style={{ justifyContent: 'space-between' }}>
-              <Text style={{ fontWeight: '700', fontSize: 15 }}>{r.invoice_number ?? 'Draft'}</Text>
+              <Text style={{ ...typo.body, fontWeight: '700' }}>{r.invoice_number ?? 'Draft'}</Text>
               <Money paise={r.grand_total_paise} bold />
             </Row>
             <Text numberOfLines={1} style={{ marginTop: 2 }}>{r.buyer_name}{r.buyer_id_number ? ` · ${r.buyer_id_number}` : ''}</Text>
-            <Text style={{ color: colors.muted, fontSize: 12 }}>{dmy(r.invoice_date)}</Text>
+            <Text style={{ color: colors.muted, ...typo.caption }}>{dmy(r.invoice_date)}</Text>
             <Row style={{ marginTop: 6, flexWrap: 'wrap' }}>
               <StatusChip status={r.payment_status} />
               {r.status === 'issued' && r.paid_paise > 0 ? <Chip label={`Paid ₹${(r.paid_paise / 100).toLocaleString('en-IN')}`} tone="green" /> : null}
               {r.status === 'issued' && r.outstanding_paise > 0 ? <Chip label={`Due ₹${(r.outstanding_paise / 100).toLocaleString('en-IN')}`} tone="orange" /> : null}
               <StatusChip status={r.sync_status} />
+              {r.status === 'draft' ? (
+                <IconButton icon="delete-outline" size={18} iconColor={colors.red} accessibilityLabel="Delete draft" style={{ margin: 0, marginLeft: 'auto' }}
+                  onPress={() => void undoable(() => deleteDraft(env, r.id), () => restoreDraft(env, r.id), 'Draft deleted')} />
+              ) : null}
             </Row>
           </Card>
         )}

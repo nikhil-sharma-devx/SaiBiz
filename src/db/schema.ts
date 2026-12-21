@@ -56,7 +56,7 @@ export const TABLES: TableDef[] = [
     discount_paise: 'int', taxable_paise: 'int', cgst_paise: 'int', sgst_paise: 'int', igst_paise: 'int',
     other_charges_paise: 'int', other_charges_label: 'text', round_off_paise: 'int',
     grand_total_paise: 'int', amount_in_words: 'text', notes: 'text', issued_at: 'text',
-    cancelled_at: 'text', cancel_reason: 'text', archived: 'bool', duplicated_from_id: 'text',
+    cancelled_at: 'text', cancel_reason: 'text', archived: 'bool', duplicated_from_id: 'text', supply_mode: 'text', inventory_sync: 'bool',
   }),
   t('invoice_items', 3, {
     invoice_id: 'text', position: 'int', product_id: 'text', name: 'text', description: 'text', hsn: 'text',
@@ -79,7 +79,7 @@ export const TABLES: TableDef[] = [
   }),
   t('stock_movements', 2, {
     product_id: 'text', movement_type: 'text', quantity_milli: 'int', movement_date: 'text',
-    invoice_id: 'text', purchase_id: 'text', notes: 'text',
+    invoice_id: 'text', purchase_id: 'text', notes: 'text', source_key: 'text', production_id: 'text',
   }),
   t('suppliers', 1, {
     name: 'text', contact_person: 'text', phone: 'text', alt_phone: 'text', email: 'text', address: 'text', city: 'text',
@@ -112,6 +112,22 @@ export const TABLES: TableDef[] = [
     itc_reversal_paise: 'int', items: 'json',
   }),
   t('purchase_audit_logs', 3, { purchase_id: 'text', action: 'text', details: 'json' }),
+  t('labour_groups', 1, {
+    name: 'text', contact_person: 'text', phone: 'text', default_rate_paise: 'int', unit: 'text', work_category: 'text',
+    joined_date: 'text', is_active: 'bool', notes: 'text',
+  }),
+  t('labour_members', 1, { name: 'text', phone: 'text', joined_date: 'text', is_active: 'bool', notes: 'text' }),
+  t('labour_group_memberships', 2, { member_id: 'text', group_id: 'text', from_date: 'text', to_date: 'text' }),
+  t('labour_attendance', 2, {
+    attendance_date: 'text', group_id: 'text', member_id: 'text', worker_name: 'text', present: 'bool', minutes: 'int', remarks: 'text',
+  }),
+  t('production_entries', 2, {
+    entry_date: 'text', start_time: 'text', end_time: 'text', group_id: 'text', product_id: 'text', product_name: 'text',
+    labourers_present: 'int', quantity_milli: 'int', unit: 'text', rate_paise: 'int', cost_paise: 'int', shift: 'text', notes: 'text',
+  }),
+  t('labour_payments', 2, {
+    group_id: 'text', payment_date: 'text', amount_paise: 'int', method: 'text', reference: 'text', payment_type: 'text', notes: 'text',
+  }),
   t('app_settings', 1, { key: 'text', value: 'json' }),
 ];
 

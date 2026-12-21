@@ -1,16 +1,17 @@
 import React, { useState } from 'react';
 import { View } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import { Button, Text, TextInput } from 'react-native-paper';
-import { Row, Screen, SectionCard, SegmentRow } from '@/ui/components';
+import { Text, TextInput } from 'react-native-paper';
+import { Row, Screen, SectionCard, SegmentRow, Button } from '@/ui/components';
 import { InfoTip } from '@/ui/InfoTip';
-import { colors, spacing } from '@/ui/theme';
-import { confirm, useAction, useDbQuery } from '@/ui/hooks';
+import { colors, spacing, typo } from '@/ui/theme';
+import { useAction, useDbQuery } from '@/ui/hooks';
 import { useSession } from '@/state/session';
 import { archiveSupplier, saveSupplier, type SupplierInput } from '@/services/supplierService';
 import { getRow } from '@/db/rowStore';
 import { GST_STATE_CODES } from '@/domain/gst';
 import type { SupplierRegistration } from '@/domain/purchaseCalc';
+import { toast } from '@/ui/toast';
 
 const BLANK: SupplierInput = { name: '', registrationType: 'registered' };
 const REG: { value: SupplierRegistration; label: string }[] = [
@@ -47,8 +48,10 @@ export default function SupplierEdit() {
     if (saved) router.back();
   };
   const archive = async () => {
-    if (!id || !(await confirm('Archive supplier?', 'They will be hidden from new purchases. Existing bills and payments stay unchanged.', 'Archive'))) return;
-    if (await run(() => archiveSupplier(env, id, true)) !== undefined) router.back();
+    if (!id) return;
+    if (await run(() => archiveSupplier(env, id, true)) === undefined) return;
+    router.back();
+    toast('Supplier archived. Existing bills and payments are unchanged.', { action: { label: 'Undo', onPress: () => { void run(() => archiveSupplier(env, id, false)); } } });
   };
 
   return (
@@ -58,7 +61,7 @@ export default function SupplierEdit() {
         {field('name', 'Supplier / business name *', { autoCapitalize: 'words' })}
         <Row><Text style={{ fontWeight: '600', flex: 1 }}>Registration type</Text><InfoTip topic="supplierRegistration" /></Row>
         <SegmentRow value={f.registrationType} onChange={(v) => setF((p) => ({ ...p, registrationType: v }))} options={REG} />
-        <Text style={{ color: colors.muted, fontSize: 12 }}>Unregistered and composition suppliers cannot charge GST that you can claim.</Text>
+        <Text style={{ color: colors.muted, ...typo.caption }}>Unregistered and composition suppliers cannot charge GST that you can claim.</Text>
       </SectionCard>
       <SectionCard title="Contact" collapsible initiallyOpen={!!id}>
         {field('contactPerson', 'Contact person')}
@@ -69,12 +72,12 @@ export default function SupplierEdit() {
         {field('address', 'Address', { multiline: true })}
         <Row><View style={{ flex: 1 }}>{field('city', 'City')}</View><View style={{ flex: 1 }}>{field('district', 'District')}</View></Row>
         <Row><View style={{ flex: 1 }}>{field('stateCode', 'State code', { keyboardType: 'number-pad', maxLength: 2 })}</View><View style={{ flex: 1 }}>{field('pinCode', 'PIN code', { keyboardType: 'number-pad', maxLength: 6 })}</View></Row>
-        <Text style={{ color: colors.muted, fontSize: 12 }}>{stateName ? `State: ${stateName}` : 'The state decides CGST + SGST (same state) or IGST (other state). It is taken from the GSTIN if you leave it blank.'}</Text>
+        <Text style={{ color: colors.muted, ...typo.caption }}>{stateName ? `State: ${stateName}` : 'The state decides CGST + SGST (same state) or IGST (other state). It is taken from the GSTIN if you leave it blank.'}</Text>
       </SectionCard>
       <SectionCard title="Tax details" collapsible initiallyOpen={!!id}>
         {field('gstin', 'GSTIN', { autoCapitalize: 'characters', maxLength: 15 })}
         {field('pan', 'PAN', { autoCapitalize: 'characters', maxLength: 10 })}
-        <Text style={{ color: colors.muted, fontSize: 12 }}>Copy the GSTIN exactly from the supplier&apos;s bill. It is checked for format and checksum when you save.</Text>
+        <Text style={{ color: colors.muted, ...typo.caption }}>Copy the GSTIN exactly from the supplier&apos;s bill. It is checked for format and checksum when you save.</Text>
       </SectionCard>
       <SectionCard title="Bank details (for paying them)" collapsible initiallyOpen={false}>
         {field('bankName', 'Bank name')}

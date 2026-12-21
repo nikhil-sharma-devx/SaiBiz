@@ -1,12 +1,13 @@
 import React from 'react';
 import { Alert, View } from 'react-native';
 import { Stack } from 'expo-router';
-import { Button, Text } from 'react-native-paper';
-import { Card, Chip, KeyValue, Loading, Row, Screen, SectionCard } from '@/ui/components';
-import { colors, spacing } from '@/ui/theme';
+import { Text } from 'react-native-paper';
+import { Card, Chip, KeyValue, Loading, Row, Screen, SectionCard, Button } from '@/ui/components';
+import { colors, spacing, typo } from '@/ui/theme';
 import { useDbQuery } from '@/ui/hooks';
 import { getEngine, useSession } from '@/state/session';
 import type { Row as DbRow } from '@/db/types';
+import { toastError } from '@/ui/toast';
 
 const REASONS: Record<string, string> = {
   duplicate_invoice_number: 'Another device already used this invoice number.',
@@ -31,7 +32,7 @@ export default function SyncScreen() {
     Alert.alert(choice === 'keep_server' ? 'Keep cloud version?' : 'Keep my version?', msg, [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Confirm', style: 'destructive', onPress: async () => {
-        try { await getEngine()?.resolveConflict(id, choice); afterWrite(); } catch (e) { Alert.alert('Cannot resolve', (e as Error).message); }
+        try { await getEngine()?.resolveConflict(id, choice); afterWrite(); } catch (e) { toastError('Cannot resolve', (e as Error).message); }
       } },
     ]);
   };
@@ -65,20 +66,20 @@ export default function SyncScreen() {
               {c.server_json ? <Row>
                 <Button compact mode="outlined" onPress={() => resolve(c.id as string, 'keep_server')}>Keep cloud version</Button>
                 <Button compact mode="outlined" onPress={() => resolve(c.id as string, 'keep_local')}>Keep mine</Button>
-              </Row> : <Text style={{ fontSize: 12 }}>Open the invoice to renumber it.</Text>}
+              </Row> : <Text style={{ ...typo.caption }}>Open the invoice to renumber it.</Text>}
             </View>
           );
         })}
-        <Text style={{ color: colors.muted, fontSize: 12 }}>Nothing is ever overwritten silently. Issued invoices can never be replaced by an edited copy.</Text>
+        <Text style={{ color: colors.muted, ...typo.caption }}>Nothing is ever overwritten silently. Issued invoices can never be replaced by an edited copy.</Text>
       </SectionCard>
 
       <SectionCard title="Upload queue" collapsible initiallyOpen={false}>
         {data.queue.length === 0 ? <Text style={{ color: colors.muted }}>Empty: everything is uploaded.</Text> : data.queue.map((q, n) => (
-          <Text key={n} style={{ fontSize: 12 }}>{String(q.table_name)} · {String(q.status)} · tries {String(q.attempts)}{q.last_error ? ` · ${String(q.last_error)}` : ''}</Text>
+          <Text key={n} style={{ ...typo.caption }}>{String(q.table_name)} · {String(q.status)} · tries {String(q.attempts)}{q.last_error ? ` · ${String(q.last_error)}` : ''}</Text>
         ))}
       </SectionCard>
       <SectionCard title="Recent sync errors" collapsible initiallyOpen={false}>
-        {data.errors.length === 0 ? <Text style={{ color: colors.muted }}>None.</Text> : data.errors.map((e, n) => <Text key={n} style={{ fontSize: 12 }}>{String(e.created_at).slice(0, 16).replace('T', ' ')} · {String(e.message)}</Text>)}
+        {data.errors.length === 0 ? <Text style={{ color: colors.muted }}>None.</Text> : data.errors.map((e, n) => <Text key={n} style={{ ...typo.caption }}>{String(e.created_at).slice(0, 16).replace('T', ' ')} · {String(e.message)}</Text>)}
       </SectionCard>
     </Screen>
   );

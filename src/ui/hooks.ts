@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert } from 'react-native';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useNavigation, usePreventRemove } from 'expo-router';
 import { useSession } from '@/state/session';
 import type { Db } from '@/db/types';
 import type { StoreEnv } from '@/db/rowStore';
+import { toast, toastError } from './toast';
 
 /** Runs a SQLite read and re-runs it whenever local data changes or the screen regains focus. */
 export function useDbQuery<T>(fn: (db: Db, env: StoreEnv) => Promise<T>, deps: unknown[] = []): { data: T | null; loading: boolean; error: string | null; reload: () => void } {
@@ -44,10 +45,24 @@ export function useAction() {
       afterWrite();
       return r;
     } catch (e) {
-      if (!opts.silentError) Alert.alert('Could not save', (e as Error).message);
+      if (!opts.silentError) toastError('Could not save', (e as Error).message);
       return undefined;
     }
   }, [afterWrite]);
+}
+
+/**
+ * Reversible delete: runs `doIt` immediately (no confirm dialog), then shows a toast with Undo that runs `undoIt`.
+ * Resolves true when the delete succeeded.
+ */
+export function useUndoable() {
+  const run = useAction();
+  return useCallback(async (doIt: () => Promise<unknown>, undoIt: () => Promise<unknown>, message: string): Promise<boolean> => {
+    const ok = await run(async () => { await doIt(); return true; });
+    if (!ok) return false;
+    toast(message, { action: { label: 'Undo', onPress: () => { void run(async () => { await undoIt(); return true; }); } } });
+    return true;
+  }, [run]);
 }
 
 export const confirm = (title: string, message: string, confirmLabel = 'Confirm', destructive = false): Promise<boolean> =>
@@ -67,3 +82,20 @@ export const dmy = (iso?: string | null) => {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso ?? '');
   return m ? `${m[3]}/${m[2]}/${m[1]}` : '';
 };
+
+/**
+ * Unsaved-changes guard: asks "Keep editing / Discard" when leaving a dirty form.
+ * Call the returned `allowLeave()` right before navigating away after a successful save.
+ */
+export function useDiscardGuard(dirty: boolean): () => void {
+  const navigation = useNavigation();
+  const allow = useRef(false);
+  usePreventRemove(dirty, ({ data }) => {
+    if (allow.current) { navigation.dispatch(data.action); return; }
+    Alert.alert('Discard this entry?', 'You have unsaved changes. If you leave now they are lost.', [
+      { text: 'Keep editing', style: 'cancel' },
+      { text: 'Discard', style: 'destructive', onPress: () => navigation.dispatch(data.action) },
+    ]);
+  });
+  return useCallback(() => { allow.current = true; }, []);
+}

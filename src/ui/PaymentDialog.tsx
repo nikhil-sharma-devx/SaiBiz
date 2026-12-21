@@ -1,9 +1,9 @@
 import React, { useEffect } from 'react';
 import { View } from 'react-native';
-import { Button, Dialog, Portal, Text } from 'react-native-paper';
+import { Dialog, Portal, Text } from 'react-native-paper';
 import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { FormText, SegmentRow } from './components';
+import { FormText, SegmentRow, Button } from './components';
 import { DateField } from './DateField';
 import { paymentSchema, type PaymentForm } from '@/validation/schemas';
 import { todayIso, useAction } from './hooks';

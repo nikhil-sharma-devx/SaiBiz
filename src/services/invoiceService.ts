@@ -3,8 +3,10 @@ import { determineSupplyType, stateCodeFromGstin } from '@/domain/gst';
 import { amountInWords } from '@/domain/amountInWords';
 import { financialYearOf, trailingNumber, validateInvoiceNumberFormat } from '@/domain/invoiceNumber';
 import { DUPLICATE_NUMBER_MESSAGE, getNumberingState, isNumberTaken, nextFreeNumber, numberingOf } from './numbering';
-import { decodeRow, getRow, saveRow, type Plain, type StoreEnv } from '@/db/rowStore';
+import { decodeRow, getRow, restoreRow, saveRow, type Plain, type StoreEnv } from '@/db/rowStore';
 import type { Row } from '@/db/types';
+import { getOpsSettings } from './opsSettings';
+import { assertCanRemove, postAutoMovement, StockError } from './stockService';
 
 /** Application service for the invoice lifecycle. UI never touches SQL for writes. */
 
@@ -19,6 +21,21 @@ export interface ItemInput {
   ratePaise: number;
   taxCategory: TaxCategory;
   gstRateBp: number;
+  /** Manual CGST / SGST rates (bp) for a same-state supply. null/undefined = standard half-and-half split. */
+  cgstBp?: number | null;
+  sgstBp?: number | null;
+}
+
+export type SupplyMode = 'auto' | 'intra' | 'inter';
+
+/** The manual split stored on a saved item, or nulls when it is just the standard half-and-half split. */
+export function customSplitOf(it: { tax_category: unknown; gst_rate_bp: unknown; cgst_bp: unknown; sgst_bp: unknown; igst_bp: unknown }): { cgstBp: number | null; sgstBp: number | null } {
+  const rate = Number(it.gst_rate_bp);
+  const c = Number(it.cgst_bp);
+  const sg = Number(it.sgst_bp);
+  if (it.tax_category !== 'taxable' || Number(it.igst_bp) > 0 || (c === 0 && sg === 0)) return { cgstBp: null, sgstBp: null };
+  const half = Math.floor(rate / 2);
+  return c === half && sg === rate - half && c + sg === rate ? { cgstBp: null, sgstBp: null } : { cgstBp: c, sgstBp: sg };
 }
 
 export interface InvoiceInput {
@@ -42,6 +59,10 @@ export interface InvoiceInput {
   challanNo?: string;
   ewayBillNo?: string;
   reverseCharge?: boolean;
+  /** auto = decided by buyer state; intra = force CGST + SGST; inter = force IGST. */
+  supplyMode?: SupplyMode;
+  /** Take the quantities out of stock when issued. Undefined = the "Link billing with inventory" default. */
+  syncInventory?: boolean;
   items: ItemInput[];
   discountPaise?: number;
   otherChargesPaise?: number;
@@ -76,13 +97,15 @@ export function validateInvoiceInput(i: InvoiceInput, forIssue: boolean): string
 
 function compute(i: InvoiceInput, companyStateCode: string) {
   const stateCode = i.buyerStateCode || (i.buyerIdType === 'gstin' && i.buyerIdNumber ? stateCodeFromGstin(i.buyerIdNumber) : null);
-  const supply = determineSupplyType(companyStateCode, stateCode);
+  const mode = i.supplyMode ?? 'auto';
+  const supply = mode === 'auto' ? determineSupplyType(companyStateCode, stateCode) : mode;
   const calc = calculateInvoice({
     supply,
     discountPaise: i.discountPaise ?? 0,
     otherChargesPaise: i.otherChargesPaise ?? 0,
     lines: i.items.map((it) => ({
       quantityMilli: it.quantityMilli, ratePaise: it.ratePaise, gstRateBp: it.gstRateBp, taxCategory: it.taxCategory,
+      cgstBpOverride: it.cgstBp ?? null, sgstBpOverride: it.sgstBp ?? null,
     })),
   });
   return { supply, calc, stateCode };
@@ -141,6 +164,7 @@ async function writeInvoice(env: StoreEnv, i: InvoiceInput, status: 'draft' | 'i
       }
     }
 
+    const syncInventory = i.syncInventory ?? (await getOpsSettings(env.db)).linkBilling;
     const now = env.clock.now();
     const inv = await saveRow(env, 'invoices', {
       id: i.id,
@@ -158,6 +182,8 @@ async function writeInvoice(env: StoreEnv, i: InvoiceInput, status: 'draft' | 'i
       eway_bill_no: i.ewayBillNo || null,
       reverse_charge: !!i.reverseCharge,
       supply_type: supply,
+      supply_mode: i.supplyMode ?? 'auto',
+      inventory_sync: syncInventory,
       buyer_name: i.buyerName.trim(),
       buyer_address: i.buyerAddress || null,
       buyer_id_type: i.buyerIdType,
@@ -189,18 +215,20 @@ async function writeInvoice(env: StoreEnv, i: InvoiceInput, status: 'draft' | 'i
 
     // Items: upsert current ones, soft-delete removed ones (drafts only reach here).
     const keep = new Set<string>();
+    const savedItems: { rowId: string; it: ItemInput }[] = [];
     for (let n = 0; n < i.items.length; n++) {
       const it = i.items[n]!;
       const l = calc.lines[n]!;
       const row = await saveRow(env, 'invoice_items', {
         id: it.id, invoice_id: invoiceId, position: n, product_id: it.productId ?? null, name: it.name.trim(),
         description: it.description || null, hsn: it.hsn || null, uom: it.uom, quantity_milli: it.quantityMilli,
-        rate_paise: it.ratePaise, tax_category: it.taxCategory, gst_rate_bp: it.taxCategory === 'taxable' ? it.gstRateBp : 0,
+        rate_paise: it.ratePaise, tax_category: it.taxCategory, gst_rate_bp: it.taxCategory === 'taxable' ? (l.cgstBp + l.sgstBp + l.igstBp) : 0,
         cgst_bp: l.cgstBp, sgst_bp: l.sgstBp, igst_bp: l.igstBp, gross_paise: l.grossPaise, discount_paise: l.discountPaise,
         taxable_paise: l.taxablePaise, cgst_paise: l.cgstPaise, sgst_paise: l.sgstPaise, igst_paise: l.igstPaise,
         line_total_paise: l.totalPaise, deleted_at: null,
       }, { inTx: true });
       keep.add(row.id as string);
+      savedItems.push({ rowId: row.id as string, it });
     }
     const olds = await env.db.all<Row>(`SELECT id FROM invoice_items WHERE invoice_id=? AND deleted_at IS NULL`, [invoiceId]);
     for (const o of olds) if (!keep.has(o.id as string)) await saveRow(env, 'invoice_items', { id: o.id, deleted_at: now }, { inTx: true });
@@ -214,17 +242,25 @@ async function writeInvoice(env: StoreEnv, i: InvoiceInput, status: 'draft' | 'i
       }, { inTx: true });
     }
 
-    // Optional inventory: only when the owner enabled it AND the product opts in.
-    if (status === 'issued' && company.inventory_enabled) {
-      for (const it of i.items) {
+    // Inventory: only when this invoice is set to sync, and only for products that track stock
+    // (services and non-stock items are skipped). Each line posts once, keyed by the invoice item.
+    if (status === 'issued' && syncInventory) {
+      const lines: { rowId: string; productId: string; name: string; qty: number }[] = [];
+      for (const { rowId, it } of savedItems) {
         if (!it.productId) continue;
         const prod = await getRow(env.db, 'products', it.productId);
-        if (prod?.track_inventory) {
-          await saveRow(env, 'stock_movements', {
-            product_id: it.productId, movement_type: 'sale', quantity_milli: -it.quantityMilli,
-            movement_date: i.invoiceDate, invoice_id: invoiceId, notes: `Invoice ${number}`,
-          }, { inTx: true });
-        }
+        if (prod && !prod.deleted_at && prod.track_inventory) lines.push({ rowId, productId: it.productId, name: String(prod.name), qty: it.quantityMilli });
+      }
+      const need = new Map<string, { name: string; qty: number }>();
+      for (const l of lines) need.set(l.productId, { name: l.name, qty: (need.get(l.productId)?.qty ?? 0) + l.qty });
+      for (const [productId, n] of need) {
+        try { await assertCanRemove(env, productId, n.qty, n.name); } catch (e) { if (e instanceof StockError) throw new InvoiceError(e.message); throw e; }
+      }
+      for (const l of lines) {
+        await postAutoMovement(env, {
+          sourceKey: `invoice:${invoiceId}:${l.rowId}`, productId: l.productId, type: 'sale', quantityMilli: -l.qty,
+          date: i.invoiceDate, invoiceId, notes: `Invoice ${number}`,
+        });
       }
     }
 
@@ -238,7 +274,7 @@ async function writeInvoice(env: StoreEnv, i: InvoiceInput, status: 'draft' | 'i
 export const saveDraft = (env: StoreEnv, i: InvoiceInput) => writeInvoice(env, i, 'draft');
 export const issueInvoice = (env: StoreEnv, i: InvoiceInput) => writeInvoice(env, i, 'issued');
 
-export async function cancelInvoice(env: StoreEnv, id: string, reason: string): Promise<void> {
+export async function cancelInvoice(env: StoreEnv, id: string, reason: string): Promise<true> {
   if (!reason.trim()) throw new InvoiceError('A cancellation reason is required');
   await env.db.transaction(async () => {
     const inv = await getRow(env.db, 'invoices', id);
@@ -246,14 +282,39 @@ export async function cancelInvoice(env: StoreEnv, id: string, reason: string): 
     if (inv.status === 'cancelled') throw new InvoiceError('Invoice is already cancelled');
     if (inv.status === 'draft') throw new InvoiceError('Drafts can be deleted instead of cancelled');
     await saveRow(env, 'invoices', { id, status: 'cancelled', cancelled_at: env.clock.now(), cancel_reason: reason.trim() }, { inTx: true });
-    // A cancelled invoice no longer takes stock out (void its sale movements).
-    const moves = await env.db.all<Row>(`SELECT id FROM stock_movements WHERE invoice_id=? AND movement_type='sale' AND deleted_at IS NULL`, [id]);
-    for (const m of moves) await saveRow(env, 'stock_movements', { id: m.id, deleted_at: env.clock.now() }, { inTx: true });
+    // A cancelled invoice gives its stock back: a reversal movement per sale line (the sale itself stays in the history).
+    const moves = await env.db.all<Row>(`SELECT id, product_id, quantity_milli FROM stock_movements WHERE invoice_id=? AND movement_type='sale' AND deleted_at IS NULL`, [id]);
+    for (const m of moves) {
+      await postAutoMovement(env, {
+        sourceKey: `invoice:${id}:${m.id as string}:reversal`, productId: m.product_id as string, type: 'sale_reversal',
+        quantityMilli: -Number(m.quantity_milli), date: env.clock.now().slice(0, 10), invoiceId: id, notes: `Cancelled ${String(inv.invoice_number ?? '')}`.trim(),
+      });
+    }
     await audit(env, id, 'cancelled', { reason: reason.trim() });
   });
+  return true;
 }
 
-export async function deleteDraft(env: StoreEnv, id: string): Promise<void> {
+/**
+ * Remove a CANCELLED invoice from the books. Issued invoices must be cancelled first (GST: an issued
+ * number may never silently disappear). Only the invoice row is soft-deleted; its items stay for the audit trail.
+ */
+export async function deleteCancelledInvoice(env: StoreEnv, id: string): Promise<true> {
+  await env.db.transaction(async () => {
+    const inv = await getRow(env.db, 'invoices', id);
+    if (!inv || inv.deleted_at) throw new InvoiceError('Invoice not found');
+    if (inv.status === 'draft') throw new InvoiceError('Use delete draft for drafts');
+    if (inv.status !== 'cancelled') throw new InvoiceError('Cancel the invoice first, then it can be deleted');
+    const now = env.clock.now();
+    const pays = await env.db.all<Row>(`SELECT id FROM invoice_payments WHERE invoice_id=? AND deleted_at IS NULL`, [id]);
+    for (const p of pays) await saveRow(env, 'invoice_payments', { id: p.id, deleted_at: now }, { inTx: true });
+    await saveRow(env, 'invoices', { id, deleted_at: now }, { inTx: true });
+    await audit(env, id, 'invoice_deleted', { number: inv.invoice_number });
+  });
+  return true;
+}
+
+export async function deleteDraft(env: StoreEnv, id: string): Promise<true> {
   await env.db.transaction(async () => {
     const inv = await getRow(env.db, 'invoices', id);
     if (!inv) return;
@@ -266,6 +327,24 @@ export async function deleteDraft(env: StoreEnv, id: string): Promise<void> {
     await saveRow(env, 'invoices', { id, deleted_at: now }, { inTx: true });
     await audit(env, id, 'draft_deleted');
   });
+  return true;
+}
+
+/** Undo of `deleteDraft`: brings back the draft with the lines that were removed together with it. */
+export async function restoreDraft(env: StoreEnv, id: string): Promise<true> {
+  await env.db.transaction(async () => {
+    const inv = await getRow(env.db, 'invoices', id);
+    if (!inv || !inv.deleted_at) throw new InvoiceError('Draft not found');
+    if (inv.status !== 'draft') throw new InvoiceError('Only drafts can be restored');
+    const stamp = inv.deleted_at as string;
+    for (const t of ['invoice_items', 'invoice_tax_summary']) {
+      const rows = await env.db.all<Row>(`SELECT id FROM ${t} WHERE invoice_id=? AND deleted_at=?`, [id, stamp]);
+      for (const r of rows) await restoreRow(env, t, r.id as string, { inTx: true });
+    }
+    await restoreRow(env, 'invoices', id, { inTx: true });
+    await audit(env, id, 'draft_restored');
+  });
+  return true;
 }
 
 export async function setArchived(env: StoreEnv, id: string, archived: boolean): Promise<void> {
@@ -295,6 +374,7 @@ export async function duplicateInvoice(env: StoreEnv, id: string, today: string)
     invoiceDate: today,
     paymentType: inv.payment_type as 'cash' | 'credit',
     reverseCharge: !!inv.reverse_charge,
+    supplyMode: ((inv.supply_mode as SupplyMode) ?? 'auto'),
     discountPaise: inv.discount_paise as number,
     otherChargesPaise: inv.other_charges_paise as number,
     otherChargesLabel: (inv.other_charges_label as string) ?? undefined,
@@ -303,6 +383,7 @@ export async function duplicateInvoice(env: StoreEnv, id: string, today: string)
       productId: it.product_id as string | null, name: it.name as string, description: (it.description as string) ?? undefined,
       hsn: (it.hsn as string) ?? undefined, uom: it.uom as string, quantityMilli: it.quantity_milli as number,
       ratePaise: it.rate_paise as number, taxCategory: it.tax_category as TaxCategory, gstRateBp: it.gst_rate_bp as number,
+      ...customSplitOf(it as never),
     })),
   });
 }
@@ -380,6 +461,18 @@ export async function voidPayment(env: StoreEnv, paymentId: string): Promise<voi
     if (!p || p.deleted_at) throw new InvoiceError('Payment not found');
     await saveRow(env, 'invoice_payments', { id: paymentId, deleted_at: env.clock.now() }, { inTx: true });
     await audit(env, p.invoice_id as string, 'payment_voided', { amount_paise: p.amount_paise, payment_id: paymentId });
+  });
+}
+
+/** Undo of `voidPayment`. */
+export async function restorePayment(env: StoreEnv, paymentId: string): Promise<void> {
+  await env.db.transaction(async () => {
+    const p = await getRow(env.db, 'invoice_payments', paymentId);
+    if (!p || !p.deleted_at) throw new InvoiceError('Payment not found');
+    const inv = await getRow(env.db, 'invoices', p.invoice_id as string);
+    if (!inv || inv.deleted_at) throw new InvoiceError('The invoice for this payment no longer exists');
+    await restoreRow(env, 'invoice_payments', paymentId, { inTx: true });
+    await audit(env, p.invoice_id as string, 'payment_restored', { amount_paise: p.amount_paise, payment_id: paymentId });
   });
 }
 

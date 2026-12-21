@@ -1,10 +1,8 @@
 import React from 'react';
-import { StyleSheet } from 'react-native';
 import { Tabs, useRouter } from 'expo-router';
 import { IconButton } from 'react-native-paper';
-import { LinearGradient } from 'expo-linear-gradient';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { colors, gradients, shadow } from '@/ui/theme';
+import { colors, headerOptions, raised, typo } from '@/ui/theme';
 import { SyncIndicator } from '@/ui/SyncIndicator';
 
 const icon = (name: keyof typeof MaterialCommunityIcons.glyphMap) => {
@@ -13,23 +11,21 @@ const icon = (name: keyof typeof MaterialCommunityIcons.glyphMap) => {
   return TabIcon;
 };
 
-const HeaderBg = () => <LinearGradient colors={gradients.header} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />;
-
 export default function TabsLayout() {
   const router = useRouter();
   return (
     <Tabs
       screenOptions={{
-        headerStyle: { backgroundColor: colors.navyDark }, headerBackground: HeaderBg, headerTintColor: '#fff', headerTitleStyle: { fontWeight: '800' },
+        ...headerOptions,
         headerRight: () => (
           <>
             <SyncIndicator />
-            <IconButton icon="magnify" iconColor="#fff" onPress={() => router.push('/search')} accessibilityLabel="Search" />
+            <IconButton icon="magnify" iconColor={colors.text} onPress={() => router.push('/search')} accessibilityLabel="Search" />
           </>
         ),
         tabBarActiveTintColor: colors.accentDark, tabBarInactiveTintColor: colors.muted,
-        tabBarStyle: { position: 'absolute', left: 14, right: 14, bottom: 14, height: 66, paddingBottom: 8, paddingTop: 8, borderRadius: 24, borderTopWidth: 0, backgroundColor: '#fff', ...shadow },
-        tabBarLabelStyle: { fontSize: 11, fontWeight: '700' },
+        tabBarStyle: { position: 'absolute', left: 14, right: 14, bottom: 14, height: 66, paddingBottom: 8, paddingTop: 8, borderRadius: 22, borderTopWidth: 0, backgroundColor: colors.card, ...raised },
+        tabBarLabelStyle: { ...typo.caption, fontWeight: '600' },
       }}>
       <Tabs.Screen name="index" options={{ title: 'Home', tabBarIcon: icon('view-dashboard-outline') }} />
       <Tabs.Screen name="invoices" options={{ title: 'Invoices', tabBarIcon: icon('file-document-outline') }} />

@@ -92,6 +92,9 @@ export const itemSchema = z.object({
   rate: money('rate'),
   tax_category: z.enum(['taxable', 'zero_rated', 'exempt']),
   gst_rate: z.string().trim().refine((v) => v !== '' && (parsePercentToBp(v) ?? -1) >= 0 && (parsePercentToBp(v) ?? 0) <= 10000, 'Enter GST % (0 if none)'),
+  /** Manual CGST / SGST % for same-state supplies. Blank = standard half-and-half split. */
+  cgst_rate: optional.refine((v) => !v || ((parsePercentToBp(v) ?? -1) >= 0 && (parsePercentToBp(v) ?? 0) <= 10000), 'Enter a rate between 0 and 100'),
+  sgst_rate: optional.refine((v) => !v || ((parsePercentToBp(v) ?? -1) >= 0 && (parsePercentToBp(v) ?? 0) <= 10000), 'Enter a rate between 0 and 100'),
 });
 export type ItemForm = z.infer<typeof itemSchema>;
 
@@ -109,6 +112,8 @@ export const invoiceFormSchema = z.object({
   paymentType: z.enum(['cash', 'credit']),
   challanNo: optional, ewayBillNo: optional,
   reverseCharge: z.boolean(),
+  supplyMode: z.enum(['auto', 'intra', 'inter']).optional(),
+  syncInventory: z.boolean().optional(),
   items: z.array(itemSchema).min(1, 'Add at least one item'),
   discount: money('discount', false),
   otherCharges: money('amount', false),
