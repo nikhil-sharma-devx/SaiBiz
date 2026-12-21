@@ -1,3 +1,4 @@
+import { localDateIso } from '@/domain/localDate';
 import React, { useEffect, useState } from 'react';
 import { Image, View } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
@@ -51,16 +52,17 @@ export default function Profile() {
   const [logo, setLogo] = useState<string | null>(null);
   const [sign, setSign] = useState<string | null>(null);
   const { control, handleSubmit, reset, getValues, formState: { isDirty } } = useForm<CompanyForm>({ resolver: zodResolver(companySchema) });
-  useDiscardGuard(isDirty);
+  const [baseImages, setBaseImages] = useState<{ logo: string | null; sign: string | null }>({ logo: null, sign: null });
+  useDiscardGuard(isDirty || logo !== baseImages.logo || sign !== baseImages.sign);
   const bizName = useWatch({ control, name: 'name' });
 
   useEffect(() => {
-    getRow(env.db, 'companies', companyId).then((c) => { if (c) { setCompany(c); setLogo((c.logo_data as string) ?? null); setSign((c.signature_data as string) ?? null); reset(toForm(c)); } });
+    getRow(env.db, 'companies', companyId).then((c) => { if (c) { setCompany(c); setLogo((c.logo_data as string) ?? null); setSign((c.signature_data as string) ?? null); setBaseImages({ logo: (c.logo_data as string) ?? null, sign: (c.signature_data as string) ?? null }); reset(toForm(c)); } }).catch((e: Error) => toastError('Could not load the profile', e.message));
   }, [env, companyId, reset]);
 
   const save = handleSubmit(async (v) => {
     const ok = await run(() => saveCompany(env, companyId, v, { logo_data: logo, signature_data: sign }));
-    if (ok) { reset(getValues()); notify('Business profile saved. New invoices use it; issued invoices keep their original details.'); }
+    if (ok) { reset(getValues()); setBaseImages({ logo, sign }); notify('Business profile saved. New invoices use it; issued invoices keep their original details.'); }
   }, () => toast('Please fix the highlighted fields.', { tone: 'error' }));
 
   const preview = () => {
@@ -68,7 +70,7 @@ export default function Profile() {
     const parsed = companySchema.safeParse(v);
     const base = parsed.success ? { ...company, ...Object.fromEntries(Object.entries(v).map(([k, val]) => [k, val === '' ? null : val])) } : company;
     const full = previewFull({
-      companyId, buyerName: 'Sample Customer', buyerAddress: 'Customer address line', buyerIdType: 'none', buyerStateCode: String(v.state_code || '08'), invoiceDate: new Date().toISOString().slice(0, 10),
+      companyId, buyerName: 'Sample Customer', buyerAddress: 'Customer address line', buyerIdType: 'none', buyerStateCode: String(v.state_code || '08'), invoiceDate: localDateIso(),
       paymentType: v.default_payment_type, items: [{ name: 'Sample product', hsn: '6815', uom: v.default_uom || 'Pcs', quantityMilli: 1_000_000, ratePaise: 800, taxCategory: 'taxable', gstRateBp: 500 }],
     }, base as Plain, '1');
     setPreview(wrapDocument([buildInvoiceBody(full, 'original', { logoData: logo, signatureData: sign })]), 'Invoice preview');

@@ -6,8 +6,8 @@ import { NetworkError, type PushResult, type RemoteApi } from './types';
 /** Cloud tables share a Supabase project with another app, so they carry a prefix. Local SQLite names are unchanged. */
 export const remoteTable = (table: string) => `saibiz_${table}`;
 
-const isNetwork = (e: { message?: string; status?: number } | null) =>
-  !!e && (e.status === 0 || e.status === undefined && /fetch|network|timeout|failed to/i.test(e.message ?? '') || (e.status ?? 0) >= 500 || e.status === 408 || e.status === 429);
+const isNetwork = (e: { message?: string; status?: number; code?: string } | null) =>
+  !!e && (/jwt expired|jwt.*invalid|invalid jwt/i.test(e.message ?? '') || e.code === 'PGRST301' || e.status === 401 || e.status === 0 || e.status === undefined && /fetch|network|timeout|failed to/i.test(e.message ?? '') || (e.status ?? 0) >= 500 || e.status === 408 || e.status === 429);
 
 /** Only synced columns are ever sent; server-owned fields (version, updated_at) are ignored by triggers. */
 function payload(table: string, row: Plain): Plain {

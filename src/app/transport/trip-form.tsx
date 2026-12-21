@@ -60,7 +60,7 @@ function TripForm({ id, trip: t, data }: { id?: string; trip: TripRow | null; da
     <Screen footer={<Button mode="contained" onPress={() => void save()}>Save trip</Button>}>
       <Stack.Screen options={{ title: id ? 'Edit trip' : 'New trip' }} />
       <SectionCard title="Trip">
-        <SegmentRow value={f.direction} onChange={(d) => setF((p) => ({ ...p, direction: d, invoiceId: null, purchaseId: null })) } options={[{ value: 'outward', label: 'Delivery (sales)' }, { value: 'inward', label: 'Incoming (purchase)' }]} />
+        <SegmentRow value={f.direction} onChange={(d) => { setDirty(true); setF((p) => ({ ...p, direction: d, invoiceId: null, purchaseId: null })); }} options={[{ value: 'outward', label: 'Delivery (sales)' }, { value: 'inward', label: 'Incoming (purchase)' }]} />
         <DateField label="Trip date" value={f.date} onChange={(v) => set('date', v)} />
         <Button mode="outlined" icon="truck-outline" onPress={() => setPick('vehicle')} style={{ alignSelf: 'flex-start' }}>{vehicle ? `${vehicle.registrationNo ?? vehicle.vehicleType}${vehicle.capacityText ? ` · ${vehicle.capacityText}` : ''}` : 'Choose vehicle'}</Button>
         {data.vehicles.length === 0 ? <Button compact onPress={() => router.push('/transport/vehicle-form')}>Add a vehicle first</Button> : null}

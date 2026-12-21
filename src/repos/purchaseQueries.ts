@@ -1,9 +1,10 @@
+import { localDateIso } from '@/domain/localDate';
 import type { Db, Row, SqlValue } from '@/db/types';
 import { decodeRow, type Plain } from '@/db/rowStore';
 import { purchasePaymentStatus, type ItcStatus, type PurchasePaymentStatus } from '@/domain/purchaseCalc';
 import { sortByInvoiceNumber } from '@/domain/invoiceNumber';
 
-const todayStr = () => new Date().toISOString().slice(0, 10);
+const todayStr = () => localDateIso();
 export interface Range { from: string; to: string }
 
 export interface PurchaseRow extends Plain {
@@ -21,7 +22,8 @@ export interface PurchaseListQuery {
   itc?: 'eligible' | 'ineligible' | 'pending' | 'claimed' | 'all';
   includeDrafts?: boolean;
   includeCancelled?: boolean;
-  archived?: boolean;
+  /** true = only archived, false = only active (default), 'all' = both. Totals use 'all'. */
+  archived?: boolean | 'all';
   sort?: 'date' | 'supplier' | 'total' | 'bill';
   desc?: boolean;
   today?: string;
@@ -40,8 +42,9 @@ function toRow(r: Row, today: string): PurchaseRow {
 
 /** The purchase register: one row per supplier bill with amounts, payment and ITC position. */
 export async function listPurchases(db: Db, q: PurchaseListQuery = {}): Promise<PurchaseRow[]> {
-  const where = [`p.deleted_at IS NULL`, `p.archived = ?`];
-  const params: SqlValue[] = [q.archived ? 1 : 0];
+  const where = [`p.deleted_at IS NULL`];
+  const params: SqlValue[] = [];
+  if (q.archived !== 'all') { where.push('p.archived = ?'); params.push(q.archived ? 1 : 0); }
   const statuses = ['finalized', ...(q.includeDrafts ? ['draft'] : []), ...(q.includeCancelled ? ['cancelled'] : [])];
   where.push(`p.status IN (${statuses.map(() => '?').join(',')})`); params.push(...statuses);
   if (q.range) { where.push(`p.purchase_date >= ? AND p.purchase_date <= ?`); params.push(q.range.from, q.range.to); }
@@ -83,7 +86,7 @@ export interface SupplierBalance {
 
 /** What is owed to each supplier. A negative outstanding means the supplier owes you credit (e.g. a return after full payment). */
 export async function supplierBalances(db: Db, today = todayStr(), includeSettled = false): Promise<SupplierBalance[]> {
-  const bills = await listPurchases(db, { today });
+  const bills = await listPurchases(db, { today, archived: 'all' });
   const by = new Map<string, SupplierBalance>();
   for (const b of bills) {
     const id = String(b.supplier_id ?? '');
@@ -98,7 +101,7 @@ export async function supplierBalances(db: Db, today = todayStr(), includeSettle
 }
 
 export async function payablesSummary(db: Db, today = todayStr()) {
-  const bills = await listPurchases(db, { today });
+  const bills = await listPurchases(db, { today, archived: 'all' });
   const outstanding = bills.reduce((a, b) => a + b.outstanding_paise, 0);
   const overdue = bills.filter((b) => b.payment_status === 'overdue');
   return {
