@@ -1,3 +1,4 @@
+import { localDateIso } from './localDate';
 import { roundDiv, type Paise, type QtyMilli, type RateBp } from './money';
 import { splitGstRate, type SupplyType } from './gst';
 
@@ -185,7 +186,7 @@ export function computePaymentStatus(
   grandTotalPaise: Paise,
   paidPaise: Paise,
   dueDate?: string | null,
-  today: string = new Date().toISOString().slice(0, 10),
+  today: string = localDateIso(),
 ): { outstandingPaise: Paise; status: PaymentStatus } {
   const outstanding = grandTotalPaise - paidPaise;
   if (outstanding <= 0) return { outstandingPaise: Math.max(outstanding, 0), status: 'paid' };

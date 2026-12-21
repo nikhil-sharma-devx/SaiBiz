@@ -9,7 +9,7 @@ import { listTrips } from './transportQueries';
 /** Everything you still have to pay, from every part of the plant, as one list. */
 export async function moneyToPay(db: Db, today: string): Promise<PayItem[]> {
   const items: PayItem[] = [];
-  for (const b of await listPurchases(db, { today })) {
+  for (const b of await listPurchases(db, { today, archived: 'all' })) {
     if (Number(b.outstanding_paise) <= 0) continue;
     items.push({ key: `s:${String(b.id)}`, kind: 'supplier', title: String(b.supplier_name ?? 'Supplier'), subtitle: `Bill ${String(b.supplier_invoice_no ?? '')}`.trim(), dueDate: (b.due_date as string) ?? null, amountPaise: Number(b.outstanding_paise), href: `/purchase/${String(b.id)}` });
   }
@@ -23,7 +23,7 @@ export async function moneyToPay(db: Db, today: string): Promise<PayItem[]> {
   for (const j of await db.all<Row>(`SELECT id, item, asset, engineer_name, vendor, amount_paise FROM maintenance_jobs WHERE deleted_at IS NULL AND paid_on IS NULL`)) {
     items.push({ key: `m:${String(j.id)}`, kind: 'maintenance', title: String(j.engineer_name ?? j.vendor ?? j.item), subtitle: [j.item, j.asset].filter(Boolean).join(' · '), dueDate: null, amountPaise: Number(j.amount_paise), href: `/maintenance/form?id=${String(j.id)}` });
   }
-  for (const g of await groupSummaries(db, today, false)) {
+  for (const g of await groupSummaries(db, today, true)) {
     if (g.balancePaise > 0) items.push({ key: `c:${g.id}`, kind: 'crew', title: g.name, subtitle: 'Earned, not yet paid', dueDate: null, amountPaise: g.balancePaise, href: `/labour/group/${g.id}` });
   }
   return sortPayItems(items, today);
@@ -47,7 +47,7 @@ export interface OwnerOverview {
  * Cash is money actually received and paid in the range.
  */
 export async function ownerOverview(db: Db, today: string, from: string, to: string): Promise<OwnerOverview> {
-  const inv = (await listInvoices(db, { today })).filter((x) => x.status === 'issued' && x.invoice_date >= from && x.invoice_date <= to);
+  const inv = (await listInvoices(db, { today, archived: 'all' })).filter((x) => x.status === 'issued' && x.invoice_date >= from && x.invoice_date <= to);
   const salesPaise = inv.reduce((a, x) => a + x.taxable_paise, 0);
   const billedPaise = inv.reduce((a, x) => a + x.grand_total_paise, 0);
   const c = (await brickCosting(db, from, to)).costs;
@@ -65,7 +65,7 @@ export async function ownerOverview(db: Db, today: string, from: string, to: str
     await one(`SELECT SUM(amount_paise) s FROM utility_payments WHERE deleted_at IS NULL AND payment_date BETWEEN ? AND ?`) +
     await one(`SELECT SUM(amount_paise) s FROM expenses WHERE deleted_at IS NULL AND expense_date BETWEEN ? AND ?`) +
     await one(`SELECT SUM(amount_paise) s FROM maintenance_jobs WHERE deleted_at IS NULL AND paid_on BETWEEN ? AND ?`);
-  const purchasedPaise = (await listPurchases(db, { range: { from, to }, today })).reduce((a, x) => a + Number(x.grand_total_paise), 0);
+  const purchasedPaise = (await listPurchases(db, { range: { from, to }, today, archived: 'all' })).reduce((a, x) => a + Number(x.grand_total_paise), 0);
 
   const rec = await receivables(db, today);
   const overdue = rec.overdueInvoices.reduce((a, x) => a + x.outstanding_paise, 0);

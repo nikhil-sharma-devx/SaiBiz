@@ -1,3 +1,4 @@
+import { localDateIso } from '@/domain/localDate';
 import type { Db, Row, SqlValue } from '@/db/types';
 import { computePaymentStatus, type PaymentStatus } from '@/domain/invoiceCalc';
 import { decodeRow, type Plain } from '@/db/rowStore';
@@ -22,12 +23,13 @@ export interface InvoiceListQuery {
   status?: 'all' | 'draft' | 'paid' | 'unpaid' | 'partial' | 'overdue' | 'cancelled';
   sort?: InvoiceSort;
   desc?: boolean;
-  archived?: boolean;
+  /** true = only archived, false = only active (default), 'all' = both. Totals use 'all' so archived invoices still count as money owed. */
+  archived?: boolean | 'all';
   customerId?: string;
   today?: string;
 }
 
-const todayStr = () => new Date().toISOString().slice(0, 10);
+const todayStr = () => localDateIso();
 
 function toListRow(r: Row, today: string): InvoiceListRow {
   const grand = Number(r.grand_total_paise);
@@ -47,8 +49,9 @@ function toListRow(r: Row, today: string): InvoiceListRow {
 }
 
 export async function listInvoices(db: Db, q: InvoiceListQuery = {}): Promise<InvoiceListRow[]> {
-  const where = [LIVE, `i.archived = ?`];
-  const params: SqlValue[] = [q.archived ? 1 : 0];
+  const where = [LIVE];
+  const params: SqlValue[] = [];
+  if (q.archived !== 'all') { where.push('i.archived = ?'); params.push(q.archived ? 1 : 0); }
   if (q.customerId) { where.push('i.customer_id = ?'); params.push(q.customerId); }
   if (q.search?.trim()) {
     const like = `%${q.search.trim()}%`;
@@ -92,7 +95,7 @@ export interface DashboardStats {
 }
 
 export async function dashboardStats(db: Db, today = todayStr()): Promise<DashboardStats> {
-  const all = (await listInvoices(db, { today })).filter((x) => x.status === 'issued');
+  const all = (await listInvoices(db, { today, archived: 'all' })).filter((x) => x.status === 'issued');
   const month = today.slice(0, 7);
   const s: DashboardStats = {
     totalInvoices: all.length, todayInvoices: all.filter((x) => x.invoice_date === today).length,
@@ -186,7 +189,7 @@ export async function listPayments(db: Db, from?: string, to?: string): Promise<
 }
 
 export async function receivables(db: Db, today = todayStr()) {
-  const list = (await listInvoices(db, { today })).filter((x) => x.status === 'issued');
+  const list = (await listInvoices(db, { today, archived: 'all' })).filter((x) => x.status === 'issued');
   const byCustomer = new Map<string, { name: string; outstanding: number; overdue: number }>();
   let billed = 0, received = 0, outstanding = 0;
   for (const x of list) {

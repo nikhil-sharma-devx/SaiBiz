@@ -44,7 +44,16 @@ async function ensurePermission(): Promise<boolean> {
 const localToday = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 /** Replace everything scheduled with a fresh plan from today's data. Safe to call often. */
-export async function rescheduleReminders(db: Db): Promise<number> {
+let chain: Promise<unknown> = Promise.resolve();
+
+/** Runs one reschedule at a time, so two overlapping runs cannot each add the same reminders. */
+export function rescheduleReminders(db: Db): Promise<number> {
+  const next = chain.then(() => doReschedule(db), () => doReschedule(db));
+  chain = next.catch(() => undefined);
+  return next;
+}
+
+async function doReschedule(db: Db): Promise<number> {
   await Notifications.cancelAllScheduledNotificationsAsync();
   const now = new Date();
   const plan = planReminders(await moneyToPay(db, localToday(now)), now, localToday(now));

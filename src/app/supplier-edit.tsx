@@ -49,9 +49,9 @@ export default function SupplierEdit() {
   };
   const archive = async () => {
     if (!id) return;
-    if (await run(() => archiveSupplier(env, id, true)) === undefined) return;
+    if (!(await run(async () => { await archiveSupplier(env, id, true); return true; }))) return;
     router.back();
-    toast('Supplier archived. Existing bills and payments are unchanged.', { action: { label: 'Undo', onPress: () => { void run(() => archiveSupplier(env, id, false)); } } });
+    toast('Supplier archived. Existing bills and payments are unchanged.', { action: { label: 'Undo', onPress: () => { void run(async () => { await archiveSupplier(env, id, false); return true; }); } } });
   };
 
   return (

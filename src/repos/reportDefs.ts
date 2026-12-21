@@ -70,7 +70,7 @@ export async function buildReport(db: Db, key: ReportKey, r: ReportRange, today:
       return { title: 'Outstanding balances', subtitle: `as of ${today}`, columns: [{ label: 'Customer', kind: 'text' }, { label: 'Outstanding', kind: 'money' }, { label: 'Overdue', kind: 'money' }], rows, totals: ['Total', o!, v!] };
     }
     case 'status': {
-      const inv = (await listInvoices(db, { today })).filter((x) => x.status === 'issued' && x.invoice_date >= r.from && x.invoice_date <= r.to);
+      const inv = (await listInvoices(db, { today, archived: 'all' })).filter((x) => x.status === 'issued' && x.invoice_date >= r.from && x.invoice_date <= r.to);
       const g = (s: string) => inv.filter((x) => x.payment_status === s);
       const rows = ['paid', 'partial', 'unpaid', 'overdue'].map((s) => [s[0]!.toUpperCase() + s.slice(1), g(s).length, g(s).reduce((a, x) => a + x.grand_total_paise, 0), g(s).reduce((a, x) => a + x.outstanding_paise, 0)]);
       const [c, t, o] = sumCols(rows, [1, 2, 3]);

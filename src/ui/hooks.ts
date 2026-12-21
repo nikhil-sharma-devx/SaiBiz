@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert } from 'react-native';
-import { useFocusEffect, useNavigation, usePreventRemove } from 'expo-router';
+import { useFocusEffect, usePreventRemove } from 'expo-router';
 import { useSession } from '@/state/session';
 import type { Db } from '@/db/types';
 import type { StoreEnv } from '@/db/rowStore';
@@ -36,10 +36,24 @@ export function useDbQuery<T>(fn: (db: Db, env: StoreEnv) => Promise<T>, deps: u
   return { data, loading, error, reload: () => setTick((t) => t + 1) };
 }
 
+/** Wraps an async handler so a second tap while the first is still running (for example behind a confirm dialog) does nothing. */
+export function useSingleFlight() {
+  const running = useRef(false);
+  return useCallback(async (fn: () => Promise<void>): Promise<void> => {
+    if (running.current) return;
+    running.current = true;
+    try { await fn(); } finally { running.current = false; }
+  }, []);
+}
+
 /** Standard guard for service calls: runs, notifies the session (refresh + background sync), shows errors. */
 export function useAction() {
   const afterWrite = useSession((s) => s.afterWrite);
+  const inFlight = useRef(false);
   return useCallback(async <T,>(fn: () => Promise<T>, opts: { silentError?: boolean } = {}): Promise<T | undefined> => {
+    // A second tap while the first save is still running is ignored. Otherwise a double tap saves two records.
+    if (inFlight.current) return undefined;
+    inFlight.current = true;
     try {
       const r = await fn();
       afterWrite();
@@ -47,6 +61,8 @@ export function useAction() {
     } catch (e) {
       if (!opts.silentError) toastError('Could not save', (e as Error).message);
       return undefined;
+    } finally {
+      inFlight.current = false;
     }
   }, [afterWrite]);
 }
@@ -88,14 +104,15 @@ export const dmy = (iso?: string | null) => {
  * Call the returned `allowLeave()` right before navigating away after a successful save.
  */
 export function useDiscardGuard(dirty: boolean): () => void {
-  const navigation = useNavigation();
-  const allow = useRef(false);
-  usePreventRemove(dirty, ({ data }) => {
-    if (allow.current) { navigation.dispatch(data.action); return; }
+  const [allowed, setAllowed] = useState(false);
+  // Expo Router's `usePreventRemove`: `repeat()` switches the guard off and replays the blocked action, and the returned
+  // `disablePrevention()` switches it off before we navigate ourselves. Replaying the action with `navigation.dispatch`
+  // instead re-triggers the guard in an endless loop, which crashed the app after every save.
+  const disablePrevention = usePreventRemove(dirty && !allowed, ({ repeat }) => {
     Alert.alert('Discard this entry?', 'You have unsaved changes. If you leave now they are lost.', [
       { text: 'Keep editing', style: 'cancel' },
-      { text: 'Discard', style: 'destructive', onPress: () => navigation.dispatch(data.action) },
+      { text: 'Discard', style: 'destructive', onPress: () => { setAllowed(true); repeat(); } },
     ]);
   });
-  return useCallback(() => { allow.current = true; }, []);
+  return useCallback(() => { setAllowed(true); disablePrevention(); }, [disablePrevention]);
 }

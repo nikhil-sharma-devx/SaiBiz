@@ -78,3 +78,20 @@ describe('owner overview and the money-to-pay list', () => {
     expect(owed[0]).toMatchObject({ href: `/transport/trip/${trip.id as string}`, dueDate: '2026-12-18' });
   });
 });
+
+describe('archived records and inactive crews still count as money owed', () => {
+  it('keeps an archived unpaid invoice in what customers owe', async () => {
+    const db = createNodeDb();
+    await runMigrations(db);
+    const env: StoreEnv = { db, clock: { now: () => new Date().toISOString() }, uuid: randomUUID, userId: 'u1' };
+    const co = await saveRow(env, 'companies', { name: 'Shree Sai', gstin: '08BQXPS5785C1ZY', state: 'Rajasthan', state_code: '08', invoice_prefix: 'SSFA', invoice_number_format: '{PREFIX}/{FYS}/{SEQ}', invoice_seq_padding: 4 });
+    const id = await issueInvoice(env, {
+      companyId: co.id as string, buyerName: 'ABC', buyerIdType: 'none', invoiceDate: '2026-06-10', paymentType: 'credit',
+      items: [{ name: 'Bricks', hsn: '6815', uom: 'Pcs', quantityMilli: 1_000_000, ratePaise: 5000, taxCategory: 'taxable', gstRateBp: 500 }],
+    });
+    await saveRow(env, 'invoices', { id, archived: true });
+    const o = await ownerOverview(db, '2026-06-20', '2026-06-01', '2026-06-30');
+    expect(o.toCollect.totalPaise).toBeGreaterThan(0);
+    expect(o.salesPaise).toBeGreaterThan(0);
+  });
+});

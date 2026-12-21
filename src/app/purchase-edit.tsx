@@ -7,7 +7,7 @@ import { DateField } from '@/ui/DateField';
 import { InfoTip } from '@/ui/InfoTip';
 import { PickerModal } from '@/ui/PickerModal';
 import { colors, spacing, typo } from '@/ui/theme';
-import { confirm, todayIso, useAction, useDbQuery } from '@/ui/hooks';
+import { confirm, todayIso, useAction, useDbQuery, useSingleFlight } from '@/ui/hooks';
 import { useSession } from '@/state/session';
 import { getRow, type Plain } from '@/db/rowStore';
 import { formatINR, parseQtyToMilli, parseRupeesToPaise, paiseToDecimal } from '@/domain/money';
@@ -79,7 +79,9 @@ export default function PurchaseEdit() {
   }, [lines, other, roundOff, supplier, data]);
 
   const saveDraft = async () => { if (await run(() => savePurchaseDraft(env, toInput()))) router.back(); };
-  const finalize = async () => {
+  const once = useSingleFlight();
+  const finalize = () => once(finalizeConfirmed);
+  const finalizeConfirmed = async () => {
     const t = preview.calc?.totals.grandTotalPaise ?? 0;
     if (!(await confirm('Finalize purchase?', `Total ${formatINR(t)}. After finalizing, the amounts are locked. Corrections are made with a return or by cancelling.`, 'Finalize'))) return;
     const pid = await run(() => finalizePurchase(env, toInput()));

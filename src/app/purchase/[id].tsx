@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { View } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { Dialog, Portal, Text, TextInput } from 'react-native-paper';
-import { Card, Chip, KeyValue, Loading, Money, Row, Screen, SectionCard, SegmentRow, statusTone, Button } from '@/ui/components';
+import { Card, Chip, KeyValue, Loading, Money, Row, Screen, SectionCard, SegmentRow, statusTone, Button, EmptyState } from '@/ui/components';
 import { DateField } from '@/ui/DateField';
 import { InfoTip } from '@/ui/InfoTip';
 import { colors, spacing, typo } from '@/ui/theme';
@@ -23,7 +23,7 @@ export default function PurchaseDetail() {
   const env = useSession((s) => s.env)!;
   const run = useAction();
   const undoable = useUndoable();
-  const { data, reload } = useDbQuery(async (db) => {
+  const { data, loading, reload } = useDbQuery(async (db) => {
     const full = await getPurchaseFull(db, id);
     return full ? { full, bal: await purchaseBalance(db, id, todayIso()) } : null;
   }, [id]);
@@ -37,7 +37,7 @@ export default function PurchaseDetail() {
   const [cn, setCn] = useState('');
   const [period, setPeriod] = useState(todayIso().slice(0, 7));
 
-  if (!data) return <Loading />;
+  if (!data) return <Screen>{loading ? <Loading /> : <EmptyState title="Not found" hint="This record may have been deleted." />}</Screen>;
   const { full, bal } = data;
   const p = full.purchase;
   const finalized = p.status === 'finalized';

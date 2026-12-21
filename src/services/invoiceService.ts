@@ -1,3 +1,4 @@
+import { localDateIso } from '@/domain/localDate';
 import { calculateInvoice, computePaymentStatus, type TaxCategory } from '@/domain/invoiceCalc';
 import { determineSupplyType, stateCodeFromGstin } from '@/domain/gst';
 import { amountInWords } from '@/domain/amountInWords';
@@ -287,7 +288,7 @@ export async function cancelInvoice(env: StoreEnv, id: string, reason: string): 
     for (const m of moves) {
       await postAutoMovement(env, {
         sourceKey: `invoice:${id}:${m.id as string}:reversal`, productId: m.product_id as string, type: 'sale_reversal',
-        quantityMilli: -Number(m.quantity_milli), date: env.clock.now().slice(0, 10), invoiceId: id, notes: `Cancelled ${String(inv.invoice_number ?? '')}`.trim(),
+        quantityMilli: -Number(m.quantity_milli), date: localDateIso(), invoiceId: id, notes: `Cancelled ${String(inv.invoice_number ?? '')}`.trim(),
       });
     }
     await audit(env, id, 'cancelled', { reason: reason.trim() });
@@ -471,6 +472,8 @@ export async function restorePayment(env: StoreEnv, paymentId: string): Promise<
     if (!p || !p.deleted_at) throw new InvoiceError('Payment not found');
     const inv = await getRow(env.db, 'invoices', p.invoice_id as string);
     if (!inv || inv.deleted_at) throw new InvoiceError('The invoice for this payment no longer exists');
+    if (inv.status !== 'issued') throw new InvoiceError('This invoice is cancelled, so the payment cannot be restored');
+    if ((await paidTotal(env.db, p.invoice_id as string)) + Number(p.amount_paise) > Number(inv.grand_total_paise)) throw new InvoiceError('Restoring this payment would pay more than the invoice total');
     await restoreRow(env, 'invoice_payments', paymentId, { inTx: true });
     await audit(env, p.invoice_id as string, 'payment_restored', { amount_paise: p.amount_paise, payment_id: paymentId });
   });
@@ -487,7 +490,7 @@ export interface InvoiceFull {
   paymentStatus: ReturnType<typeof computePaymentStatus>['status'];
 }
 
-export async function getInvoiceFull(db: StoreEnv['db'], id: string, today = new Date().toISOString().slice(0, 10)): Promise<InvoiceFull | null> {
+export async function getInvoiceFull(db: StoreEnv['db'], id: string, today = localDateIso()): Promise<InvoiceFull | null> {
   const invoice = await getRow(db, 'invoices', id);
   if (!invoice || invoice.deleted_at) return null;
   const list = async (t: string, order: string) =>

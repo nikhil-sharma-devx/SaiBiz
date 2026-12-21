@@ -224,3 +224,22 @@ describe('account isolation', () => {
     await expect(saveRow(hijack, 'customers', { id: c.id, name: 'hacked' })).rejects.toThrow(/another account/);
   });
 });
+
+describe('sync resilience', () => {
+  it('skips a pulled row that clashes with local data instead of stopping the whole pull', async () => {
+    const cloud = new FakeCloud(A);
+    const a = await device(A, cloud);
+    const c = await company(a.env);
+    await invoice(a.env, c.id as string);
+    await saveRow(a.env, 'app_settings', { key: 'notify', value: { enabled: true } });
+    await a.engine.run();
+
+    // The second phone made its own 'notify' setting before it ever synced, so the cloud copy clashes on the unique key.
+    const b = await device(A, cloud);
+    await saveRow(b.env, 'app_settings', { key: 'notify', value: { enabled: false } });
+    await expect(b.engine.pull()).resolves.toBeGreaterThan(0);
+    expect(await b.db.first('SELECT id FROM invoices')).toBeTruthy();
+    const errs = await b.db.all<{ message: string }>('SELECT message FROM sync_errors');
+    expect(errs.some((e) => /pull skipped a row/.test(e.message))).toBe(true);
+  });
+});

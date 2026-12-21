@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { Dialog, Portal, Text, TextInput } from 'react-native-paper';
-import { Card, KeyValue, Loading, Money, Row, Screen, SectionCard, SegmentRow, Button } from '@/ui/components';
+import { Card, KeyValue, Loading, Money, Row, Screen, SectionCard, SegmentRow, Button, EmptyState } from '@/ui/components';
 import { DateField } from '@/ui/DateField';
 import { TripStatusChip } from '@/ui/transportBits';
 import { colors, spacing, typo } from '@/ui/theme';
@@ -19,8 +19,8 @@ export default function BillDetail() {
   const env = useSession((s) => s.env)!;
   const undoable = useUndoable();
   const [pay, setPay] = useState(false);
-  const { data } = useDbQuery((db) => getBillDetail(db, id, todayIso()), [id]);
-  if (!data) return <Screen><Loading /></Screen>;
+  const { data, loading } = useDbQuery((db) => getBillDetail(db, id, todayIso()), [id]);
+  if (!data) return <Screen>{loading ? <Loading /> : <EmptyState title="Not found" hint="This record may have been deleted." />}</Screen>;
   const { bill: b, payments } = data;
   const remove = async () => {
     if (!(await confirm('Delete this bill?', 'Its payments are removed too. You can undo right after.', 'Delete', true))) return;
