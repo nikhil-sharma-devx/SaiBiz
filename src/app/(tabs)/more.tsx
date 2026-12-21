@@ -33,6 +33,7 @@ const SECTIONS: Section[] = [
   ] },
   { title: 'Reports & data', items: [
     { title: 'GST summary', subtitle: 'Tax collected, paid and payable', icon: 'percent-outline', href: '/gst' },
+    { title: 'GSTR-1 export', subtitle: 'Monthly sales return file for your accountant', icon: 'file-export-outline', href: '/gstr1' },
     { title: 'Reports', subtitle: 'Sales and purchase reports', icon: 'chart-box-outline', href: '/reports' },
     { title: 'Export Center', subtitle: 'PDF and Excel, share on WhatsApp', icon: 'export-variant', href: '/export' },
   ] },

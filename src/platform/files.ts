@@ -13,6 +13,7 @@ import { Directory, File, Paths } from 'expo-file-system';
 export const MIME = {
   pdf: 'application/pdf',
   xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  json: 'application/json',
 } as const;
 
 export const safeFileName = (s: string) => s.replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 80) || 'file';
@@ -35,6 +36,15 @@ export async function htmlToPdf(html: string, baseName: string): Promise<Generat
   return { uri: target.uri, name, mime: MIME.pdf };
 }
 
+/** A plain text file such as the GSTR-1 JSON. */
+export async function writeJson(content: string, baseName: string): Promise<GeneratedFile> {
+  const name = `${safeFileName(baseName)}.json`;
+  const f = new File(exportDir(), name);
+  f.create({ overwrite: true });
+  f.write(content);
+  return { uri: f.uri, name, mime: MIME.json };
+}
+
 export async function writeXlsx(base64: string, baseName: string): Promise<GeneratedFile> {
   const name = `${safeFileName(baseName)}.xlsx`;
   const f = new File(exportDir(), name);
@@ -50,7 +60,7 @@ export async function writeXlsx(base64: string, baseName: string): Promise<Gener
 export async function saveToDevice(file: GeneratedFile): Promise<string | null> {
   let dir: Directory;
   try { dir = await Directory.pickDirectoryAsync(); } catch { return null; }
-  const dest = dir.createFile(file.name.replace(/\.(pdf|xlsx)$/i, ''), file.mime);
+  const dest = dir.createFile(file.name.replace(/\.(pdf|xlsx|json)$/i, ''), file.mime);
   dest.write(await new File(file.uri).bytes());
   return dest.uri;
 }
