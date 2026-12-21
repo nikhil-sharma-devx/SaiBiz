@@ -3,7 +3,7 @@ import { determineSupplyType, stateCodeFromGstin } from '@/domain/gst';
 import { amountInWords } from '@/domain/amountInWords';
 import { financialYearOf, trailingNumber, validateInvoiceNumberFormat } from '@/domain/invoiceNumber';
 import { DUPLICATE_NUMBER_MESSAGE, getNumberingState, isNumberTaken, nextFreeNumber, numberingOf } from './numbering';
-import { decodeRow, getRow, saveRow, type Plain, type StoreEnv } from '@/db/rowStore';
+import { decodeRow, getRow, restoreRow, saveRow, type Plain, type StoreEnv } from '@/db/rowStore';
 import type { Row } from '@/db/types';
 import { getOpsSettings } from './opsSettings';
 import { assertCanRemove, postAutoMovement, StockError } from './stockService';
@@ -330,6 +330,23 @@ export async function deleteDraft(env: StoreEnv, id: string): Promise<true> {
   return true;
 }
 
+/** Undo of `deleteDraft`: brings back the draft with the lines that were removed together with it. */
+export async function restoreDraft(env: StoreEnv, id: string): Promise<true> {
+  await env.db.transaction(async () => {
+    const inv = await getRow(env.db, 'invoices', id);
+    if (!inv || !inv.deleted_at) throw new InvoiceError('Draft not found');
+    if (inv.status !== 'draft') throw new InvoiceError('Only drafts can be restored');
+    const stamp = inv.deleted_at as string;
+    for (const t of ['invoice_items', 'invoice_tax_summary']) {
+      const rows = await env.db.all<Row>(`SELECT id FROM ${t} WHERE invoice_id=? AND deleted_at=?`, [id, stamp]);
+      for (const r of rows) await restoreRow(env, t, r.id as string, { inTx: true });
+    }
+    await restoreRow(env, 'invoices', id, { inTx: true });
+    await audit(env, id, 'draft_restored');
+  });
+  return true;
+}
+
 export async function setArchived(env: StoreEnv, id: string, archived: boolean): Promise<void> {
   await env.db.transaction(async () => {
     await saveRow(env, 'invoices', { id, archived }, { inTx: true });
@@ -444,6 +461,18 @@ export async function voidPayment(env: StoreEnv, paymentId: string): Promise<voi
     if (!p || p.deleted_at) throw new InvoiceError('Payment not found');
     await saveRow(env, 'invoice_payments', { id: paymentId, deleted_at: env.clock.now() }, { inTx: true });
     await audit(env, p.invoice_id as string, 'payment_voided', { amount_paise: p.amount_paise, payment_id: paymentId });
+  });
+}
+
+/** Undo of `voidPayment`. */
+export async function restorePayment(env: StoreEnv, paymentId: string): Promise<void> {
+  await env.db.transaction(async () => {
+    const p = await getRow(env.db, 'invoice_payments', paymentId);
+    if (!p || !p.deleted_at) throw new InvoiceError('Payment not found');
+    const inv = await getRow(env.db, 'invoices', p.invoice_id as string);
+    if (!inv || inv.deleted_at) throw new InvoiceError('The invoice for this payment no longer exists');
+    await restoreRow(env, 'invoice_payments', paymentId, { inTx: true });
+    await audit(env, p.invoice_id as string, 'payment_restored', { amount_paise: p.amount_paise, payment_id: paymentId });
   });
 }
 

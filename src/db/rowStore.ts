@@ -101,6 +101,13 @@ export async function softDeleteRow(env: StoreEnv, table: string, id: string): P
   await saveRow(env, table, { id, deleted_at: env.clock.now() });
 }
 
+/** Undo of `softDeleteRow`: clears deleted_at (bumps version, re-queues for sync). */
+export async function restoreRow(env: StoreEnv, table: string, id: string, opts: { inTx?: boolean } = {}): Promise<void> {
+  const existing = await getRow(env.db, table, id);
+  if (!existing) throw new Error('Nothing to restore');
+  await saveRow(env, table, { id, deleted_at: null }, opts);
+}
+
 async function enqueue(env: StoreEnv, table: string, rowId: string, version: number): Promise<void> {
   const { db, clock } = env;
   // Coalesce: an unsent entry for this row is superseded by the newest state.

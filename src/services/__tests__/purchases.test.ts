@@ -11,7 +11,7 @@ import { GST_DISCLAIMER, gstSummaryTable, payablesTable, purchaseRegisterSheet, 
 import { saveSupplier, SupplierError, type SupplierInput } from '../supplierService';
 import {
   cancelPurchase, finalizePurchase, getPurchaseFull, purchaseBalance, recordPurchasePayment, recordPurchaseReturn, savePurchaseDraft,
-  setItcClaim, setItemItc, voidPurchasePayment, DUPLICATE_BILL_MESSAGE, type PurchaseInput,
+  deletePurchaseDraft, restorePurchaseDraft, setItcClaim, setItemItc, voidPurchasePayment, DUPLICATE_BILL_MESSAGE, type PurchaseInput,
 } from '../purchaseService';
 
 // 27AAPFU0939F1ZV is a checksum-valid GSTIN used in the GST domain tests.
@@ -392,5 +392,21 @@ describe('exports', () => {
     await finalizePurchase(env, bill(supplierId));
     const t = payablesTable(await supplierBalances(db, TODAY));
     expect(t.totalsRow![6]).toBe('10,500.00');
+  });
+});
+
+describe('undo of a deleted purchase draft', () => {
+  it('delete then restore brings the draft back with its lines; finalized bills cannot be restored this way', async () => {
+    const { env, db, supplierId } = await setup();
+    const id = await savePurchaseDraft(env, bill(supplierId, { supplierInvoiceNo: '' }));
+    const before = (await getPurchaseFull(db, id))!;
+    await deletePurchaseDraft(env, id);
+    await restorePurchaseDraft(env, id);
+    const after = (await getPurchaseFull(db, id))!;
+    expect(after.items).toHaveLength(before.items.length);
+    expect(after.purchase.deleted_at).toBeNull();
+    await expect(restorePurchaseDraft(env, id)).rejects.toThrow('Draft not found');
+    const fin = await finalizePurchase(env, bill(supplierId, { supplierInvoiceNo: 'INV/7001' }));
+    await expect(restorePurchaseDraft(env, fin)).rejects.toThrow();
   });
 });
