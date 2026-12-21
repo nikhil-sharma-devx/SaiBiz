@@ -1,3 +1,4 @@
+import { localDateIso } from '@/domain/localDate';
 import React from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -48,7 +49,7 @@ export default function Dashboard() {
   const email = useSession((s) => s.email);
   const { data: s, loading, error, reload } = useDbQuery((db) => dashboardStats(db));
   const { data: b } = useDbQuery(async (db) => {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = localDateIso();
     const range = resolveRange('this_month', today);
     const bills = await listPurchases(db, { range, today });
     return {

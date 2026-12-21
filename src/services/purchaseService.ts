@@ -2,6 +2,7 @@ import { decodeRow, getRow, restoreRow, saveRow, type Plain, type StoreEnv } fro
 import type { Db, Row } from '@/db/types';
 import { determineSupplyType } from '@/domain/gst';
 import { formatINR } from '@/domain/money';
+import { assertCanRemove } from './stockService';
 import type { TaxCategory } from '@/domain/invoiceCalc';
 import {
   calculatePurchase, proportionalReturn, purchasePaymentStatus, type ItcStatus, type PurchaseCalcResult,
@@ -251,7 +252,9 @@ export async function cancelPurchase(env: StoreEnv, id: string, reason: string):
     if ((await returnedTotal(env.db, id)) > 0) throw new PurchaseError('This bill has returns recorded and cannot be cancelled.');
     const now = env.clock.now();
     await saveRow(env, 'purchases', { id, status: 'cancelled', cancelled_at: now, cancel_reason: reason.trim() }, { inTx: true });
-    for (const m of await env.db.all<Row>(`SELECT id FROM stock_movements WHERE purchase_id=? AND movement_type='purchase' AND deleted_at IS NULL`, [id])) {
+    const bought = await env.db.all<Row>(`SELECT id, product_id, quantity_milli FROM stock_movements WHERE purchase_id=? AND movement_type='purchase' AND deleted_at IS NULL`, [id]);
+    for (const m of bought) await assertCanRemove(env, String(m.product_id), Number(m.quantity_milli), 'this purchase');
+    for (const m of bought) {
       await saveRow(env, 'stock_movements', { id: m.id, deleted_at: now }, { inTx: true });
     }
     await audit(env, id, 'cancelled', { reason: reason.trim() });
@@ -308,7 +311,10 @@ export async function recordPurchaseReturn(env: StoreEnv, r: PurchaseReturnInput
     if (!pur) throw new PurchaseError('Purchase not found.');
     if (pur.status !== 'finalized') throw new PurchaseError('Only a finalized purchase can have a return.');
     if (!ISO.test(r.date)) throw new PurchaseError('Enter the return date.');
-    const lines = r.lines.filter((l) => l.quantityMilli > 0);
+    // Two lines for the same item are one return of the combined quantity, so the limit check sees the total.
+    const merged = new Map<string, number>();
+    for (const l of r.lines) if (l.quantityMilli > 0) merged.set(l.itemId, (merged.get(l.itemId) ?? 0) + l.quantityMilli);
+    const lines = [...merged.entries()].map(([itemId, quantityMilli]) => ({ itemId, quantityMilli }));
     if (lines.length === 0) throw new PurchaseError('Enter the quantity being returned.');
     const company = await getRow(env.db, 'companies', await companyIdOf(env));
     const prior = (await env.db.all<Row>(`SELECT items FROM purchase_returns WHERE purchase_id=? AND deleted_at IS NULL`, [r.purchaseId]))
@@ -331,6 +337,7 @@ export async function recordPurchaseReturn(env: StoreEnv, r: PurchaseReturnInput
       if (item.itc_status === 'eligible') itcReversal += t.taxPaise;
       stored.push({ itemId: l.itemId, name: item.name, quantityMilli: l.quantityMilli, taxablePaise: t.taxablePaise, taxPaise: t.taxPaise });
       if (await tracksStock(env, company ?? {}, item.product_id as string | null)) {
+        await assertCanRemove(env, item.product_id as string, l.quantityMilli, String(item.name));
         await saveRow(env, 'stock_movements', {
           product_id: item.product_id, movement_type: 'purchase_return', quantity_milli: -l.quantityMilli, movement_date: r.date,
           purchase_id: r.purchaseId, notes: `Return to supplier ${(pur.supplier_name as string) ?? ''}`.trim(),

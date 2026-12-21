@@ -67,6 +67,17 @@ describe('undo of deletes (restore)', () => {
     expect(actions).toEqual(expect.arrayContaining(['payment_voided', 'payment_restored']));
   });
 
+  it('payment: restoring a voided payment is refused when it would overpay the invoice', async () => {
+    const { db, env, companyId } = await setup();
+    const id = await issueInvoice(env, input(companyId));
+    const total = (await getInvoiceFull(db, id))!.invoice.grand_total_paise as number;
+    const first = await recordPayment(env, { invoiceId: id, amountPaise: total, date: '2026-06-11', method: 'Cash' });
+    await voidPayment(env, first);
+    await recordPayment(env, { invoiceId: id, amountPaise: total, date: '2026-06-12', method: 'UPI' });
+    await expect(restorePayment(env, first)).rejects.toThrow(/more than the invoice total/);
+    expect((await getInvoiceFull(db, id))!.paidPaise).toBe(total);
+  });
+
   it('product and expense: delete then restore', async () => {
     const { db, env } = await setup();
     const p = await saveRow(env, 'products', { name: 'Bricks', uom: 'Pcs' });

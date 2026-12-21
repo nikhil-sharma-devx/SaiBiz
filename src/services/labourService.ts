@@ -1,3 +1,4 @@
+import { localDateIso } from '@/domain/localDate';
 import { getRow, restoreRow, saveRow, type Plain, type StoreEnv } from '@/db/rowStore';
 import type { Row } from '@/db/types';
 import { parseQtyToMilli, parseRupeesToPaise } from '@/domain/money';
@@ -67,7 +68,7 @@ export async function saveMember(env: StoreEnv, v: MemberInput, id?: string): Pr
     }, { inTx: true });
     if (!id && v.groupId) {
       await requireGroup(env, v.groupId);
-      await saveRow(env, 'labour_group_memberships', { member_id: m.id, group_id: v.groupId, from_date: v.joinedDate || env.clock.now().slice(0, 10), to_date: null }, { inTx: true });
+      await saveRow(env, 'labour_group_memberships', { member_id: m.id, group_id: v.groupId, from_date: v.joinedDate || localDateIso(), to_date: null }, { inTx: true });
     }
     return m;
   });

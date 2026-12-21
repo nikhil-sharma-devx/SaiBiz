@@ -149,7 +149,9 @@ export class SyncEngine {
           await this.markConflict(q, local, null, duplicateNumber ? 'duplicate_invoice_number' : 'issued_invoice_is_immutable');
           return 'conflict';
         }
-        await this.scheduleRetry(q, `${result.code}: ${result.message}`, true);
+        // The cloud database is missing a table or column (migration not applied yet): retry later instead of giving up for good.
+        const cloudOutdated = ['PGRST204', 'PGRST205', '42P01', '42703'].includes(result.code);
+        await this.scheduleRetry(q, `${result.code}: ${result.message}`, !cloudOutdated);
         return 'failed';
       }
     }
@@ -201,17 +203,33 @@ export class SyncEngine {
   async pull(): Promise<number> {
     const { db } = this.o.env;
     let applied = 0;
+    let clean = true;
     for (const def of [...TABLES].sort((a, b) => a.rank - b.rank)) {
-      for (;;) {
-        const cursor = (await db.first<{ value: string }>(`SELECT value FROM sync_state WHERE key=?`, [`cursor:${def.name}`]))?.value ?? null;
-        const rows = await this.o.remote.pullSince(def.name, cursor, PAGE);
-        if (rows.length === 0) break;
-        for (const r of rows) if (await this.applyRemote(def.name, r)) applied++;
-        const last = rows[rows.length - 1]!.updated_at as string;
-        await db.run(`INSERT INTO sync_state (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value`, [`cursor:${def.name}`, last]);
-        if (rows.length < PAGE || last === cursor) break;
+      // One table that cannot be read (for example a migration not applied in the cloud yet) must not stop the tables after it.
+      try {
+        for (;;) {
+          const cursor = (await db.first<{ value: string }>(`SELECT value FROM sync_state WHERE key=?`, [`cursor:${def.name}`]))?.value ?? null;
+          const rows = await this.o.remote.pullSince(def.name, cursor, PAGE);
+          if (rows.length === 0) break;
+          for (const r of rows) {
+            // One row that clashes with local data (for example a duplicate setting) is logged and skipped, never blocks the rest.
+            try { if (await this.applyRemote(def.name, r)) applied++; } catch (e) {
+              clean = false;
+              await this.logError(def.name, String(r.id ?? ''), `pull skipped a row: ${(e as Error).message}`);
+            }
+          }
+          const last = rows[rows.length - 1]!.updated_at as string;
+          await db.run(`INSERT INTO sync_state (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value`, [`cursor:${def.name}`, last]);
+          if (rows.length < PAGE || last === cursor) break;
+        }
+      } catch (e) {
+        // A real network problem stops the whole pull (every table would fail the same way); a missing table or column only skips this table.
+        if (!/does not exist|schema cache|could not find|PGRST20[45]|42P01|42703/i.test((e as Error).message)) throw e;
+        clean = false;
+        await this.logError(def.name, null, `cloud table ${def.name} is out of date: ${(e as Error).message}`);
       }
     }
+    if (!clean) return applied;
     await db.run(
       `INSERT INTO sync_state (key,value) VALUES ('last_synced_at',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value`,
       [this.o.env.clock.now()],

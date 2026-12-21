@@ -67,8 +67,8 @@ export interface BillsSummary {
   outstandingPaise: number; overduePaise: number; lastPaymentDate: string | null; lastPaymentPaise: number;
 }
 
-export async function billsSummary(db: Db, today: string, from: string, to: string, type = 'electricity'): Promise<BillsSummary> {
-  const bills = await listBills(db, today, type);
+export async function billsSummary(db: Db, today: string, from: string, to: string, type: string | null = 'electricity'): Promise<BillsSummary> {
+  const bills = await listBills(db, today, type ?? undefined);
   let cost = 0; let units = 0; let outstanding = 0; let overdue = 0;
   for (const b of bills) {
     const share = billShareInRange({ amountPaise: b.amountPaise, billDate: b.billDate, periodFrom: b.periodFrom, periodTo: b.periodTo }, from, to);
@@ -77,7 +77,7 @@ export async function billsSummary(db: Db, today: string, from: string, to: stri
     outstanding += b.outstandingPaise;
     if (b.status === 'overdue') overdue += b.outstandingPaise;
   }
-  const last = await db.first<Row>(`SELECT p.payment_date d, p.amount_paise a FROM utility_payments p JOIN utility_bills b ON b.id=p.bill_id WHERE p.deleted_at IS NULL AND b.deleted_at IS NULL AND b.bill_type=? ORDER BY p.payment_date DESC, p.created_at DESC LIMIT 1`, [type]);
+  const last = await db.first<Row>(`SELECT p.payment_date d, p.amount_paise a FROM utility_payments p JOIN utility_bills b ON b.id=p.bill_id WHERE p.deleted_at IS NULL AND b.deleted_at IS NULL ${type ? 'AND b.bill_type=?' : ''} ORDER BY p.payment_date DESC, p.created_at DESC LIMIT 1`, type ? [type] : []);
   return { costInRangePaise: cost, unitsInRangeMilli: units, burnPerDayPaise: burnPerDay(cost, from, to), outstandingPaise: outstanding, overduePaise: overdue, lastPaymentDate: (last?.d as string) ?? null, lastPaymentPaise: Number(last?.a ?? 0) };
 }
 
@@ -111,6 +111,8 @@ export async function brickCosting(db: Db, from: string, to: string): Promise<Br
   const lab = await db.all<Row>(`SELECT activity, SUM(cost_paise) c, SUM(quantity_milli) q FROM production_entries WHERE deleted_at IS NULL AND entry_date BETWEEN ? AND ? GROUP BY activity`, [from, to]);
   const labOf = (k: string) => Number(lab.find((r) => r.activity === k)?.c ?? 0);
   const el = await billsSummary(db, '9999-12-31', from, to, 'electricity');
+  // Water, diesel and every other kind of bill count as plant costs too, under 'other'.
+  const allBills = await billsSummary(db, '9999-12-31', from, to, null);
   const sum = async (sql: string) => Number((await db.first<{ s: number | null }>(sql, [from, to]))?.s ?? 0);
 
   const ids = [...new Set(batches.map((b) => b.productId).filter(Boolean) as string[])];
@@ -128,7 +130,7 @@ export async function brickCosting(db: Db, from: string, to: string): Promise<Br
     electricity: el.costInRangePaise,
     freight: await sum(`SELECT SUM(freight_paise) s FROM transport_trips WHERE deleted_at IS NULL AND direction='outward' AND trip_date BETWEEN ? AND ?`),
     maintenance: await sum(`SELECT SUM(amount_paise) s FROM maintenance_jobs WHERE deleted_at IS NULL AND job_date BETWEEN ? AND ?`),
-    other: await sum(`SELECT SUM(amount_paise) s FROM expenses WHERE deleted_at IS NULL AND expense_date BETWEEN ? AND ?`),
+    other: (await sum(`SELECT SUM(amount_paise) s FROM expenses WHERE deleted_at IS NULL AND expense_date BETWEEN ? AND ?`)) + Math.max(0, allBills.costInRangePaise - el.costInRangePaise),
   };
   const days = Math.max(1, Math.floor((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000) + 1);
   return {

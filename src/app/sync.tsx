@@ -57,7 +57,8 @@ export default function SyncScreen() {
 
       <SectionCard title={`Conflicts (${data.conflicts.length})`}>
         {data.conflicts.length === 0 ? <Text style={{ color: colors.muted }}>No conflicts.</Text> : data.conflicts.map((c) => {
-          const local = JSON.parse(c.local_json as string) as Record<string, unknown>;
+          let local: Record<string, unknown> = {};
+          try { local = JSON.parse(c.local_json as string) as Record<string, unknown>; } catch { /* a damaged copy still shows its table and id */ }
           const label = String(local.invoice_number ?? local.name ?? local.key ?? c.row_id);
           return (
             <View key={c.id as string} style={{ gap: 4, borderBottomWidth: 1, borderBottomColor: colors.border, paddingBottom: 8 }}>

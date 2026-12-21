@@ -10,7 +10,7 @@ import { InfoTip } from '@/ui/InfoTip';
 import { PickerModal } from '@/ui/PickerModal';
 import { CustomerFormFields, emptyCustomer } from '@/ui/CustomerFormFields';
 import { colors, radius, spacing, typo } from '@/ui/theme';
-import { confirm, todayIso, useAction, useDbQuery, useDiscardGuard, useUndoable } from '@/ui/hooks';
+import { confirm, todayIso, useAction, useDbQuery, useDiscardGuard, useSingleFlight, useUndoable } from '@/ui/hooks';
 import { useSession } from '@/state/session';
 import { usePreview } from '@/state/preview';
 import { customerSchema, invoiceFormSchema, type CustomerForm, type InvoiceFormValues, type ItemForm } from '@/validation/schemas';
@@ -114,19 +114,19 @@ export default function InvoiceEditor() {
     const c = refs?.customers.find((x) => x.id === key);
     setCustPicker(false);
     if (!c) return;
-    setValue('customerId', c.id as string);
-    setValue('buyerName', c.name as string); setValue('buyerAddress', (c.address as string) ?? ''); setValue('buyerIdType', c.id_type as InvoiceFormValues['buyerIdType']);
-    setValue('buyerIdNumber', (c.id_number as string) ?? ''); setValue('buyerState', (c.state as string) ?? ''); setValue('buyerStateCode', (c.state_code as string) ?? '');
-    setValue('buyerPhone', (c.phone as string) ?? ''); setValue('buyerEmail', (c.email as string) ?? ''); setValue('buyerPinCode', (c.pin_code as string) ?? '');
+    setValue('customerId', c.id as string, { shouldDirty: true });
+    setValue('buyerName', c.name as string, { shouldDirty: true }); setValue('buyerAddress', (c.address as string) ?? '', { shouldDirty: true }); setValue('buyerIdType', c.id_type as InvoiceFormValues['buyerIdType'], { shouldDirty: true });
+    setValue('buyerIdNumber', (c.id_number as string) ?? '', { shouldDirty: true }); setValue('buyerState', (c.state as string) ?? '', { shouldDirty: true }); setValue('buyerStateCode', (c.state_code as string) ?? '', { shouldDirty: true });
+    setValue('buyerPhone', (c.phone as string) ?? '', { shouldDirty: true }); setValue('buyerEmail', (c.email as string) ?? '', { shouldDirty: true }); setValue('buyerPinCode', (c.pin_code as string) ?? '', { shouldDirty: true });
   };
 
   const pickProduct = (key: string) => {
     const idx = prodPickerFor; setProdPickerFor(null);
     const p = refs?.products.find((x) => x.id === key);
     if (idx == null || !p) return;
-    setValue(`items.${idx}.productId`, p.id as string); setValue(`items.${idx}.name`, p.name as string); setValue(`items.${idx}.description`, (p.description as string) ?? '');
-    setValue(`items.${idx}.hsn`, (p.hsn as string) ?? ''); setValue(`items.${idx}.uom`, p.uom as string); setValue(`items.${idx}.rate`, paiseToDecimal(p.default_rate_paise as number));
-    setValue(`items.${idx}.tax_category`, p.tax_category as ItemForm['tax_category']); setValue(`items.${idx}.gst_rate`, bpToPercent(p.gst_rate_bp as number));
+    setValue(`items.${idx}.productId`, p.id as string, { shouldDirty: true }); setValue(`items.${idx}.name`, p.name as string, { shouldDirty: true }); setValue(`items.${idx}.description`, (p.description as string) ?? '', { shouldDirty: true });
+    setValue(`items.${idx}.hsn`, (p.hsn as string) ?? '', { shouldDirty: true }); setValue(`items.${idx}.uom`, p.uom as string, { shouldDirty: true }); setValue(`items.${idx}.rate`, paiseToDecimal(p.default_rate_paise as number), { shouldDirty: true });
+    setValue(`items.${idx}.tax_category`, p.tax_category as ItemForm['tax_category'], { shouldDirty: true }); setValue(`items.${idx}.gst_rate`, bpToPercent(p.gst_rate_bp as number), { shouldDirty: true });
   };
 
   const quick = useForm<CustomerForm>({ resolver: zodResolver(customerSchema), defaultValues: emptyCustomer });
@@ -168,7 +168,9 @@ export default function InvoiceEditor() {
     router.push('/preview');
   }, () => toast('Fix the highlighted fields first. The preview needs a complete invoice.', { tone: 'error' }));
 
-  const onIssue = handleSubmit(async (v) => {
+  const once = useSingleFlight();
+  const onIssue = handleSubmit((v) => once(() => issueConfirmed(v)), () => toast('Please fix the highlighted fields. Some required details are missing or invalid.', { tone: 'error' }));
+  const issueConfirmed = async (v: InvoiceFormValues) => {
     const ok = await confirm('Issue this invoice?', `${v.buyerName}\nTotal ${formatINR(calc.totals.grandTotalPaise)}\n\nOnce issued the invoice number is fixed and the invoice is locked. Corrections need a cancellation.`, 'Issue invoice');
     if (!ok) return;
     setBusy(true);
@@ -177,7 +179,7 @@ export default function InvoiceEditor() {
       const issuedId = await run(() => issueInvoice(env, { ...formToInput({ ...v, customerId: cid }, companyId, id), invoiceNumber: typedNo }));
       if (issuedId) { allowLeave(); router.replace(`/invoice/${issuedId}`); }
     } catch (e) { toastError('Could not issue invoice', (e as Error).message); } finally { setBusy(false); }
-  }, () => toast('Please fix the highlighted fields. Some required details are missing or invalid.', { tone: 'error' }));
+  };
 
   if (!ready || !refs?.company) return <Screen><Loading /></Screen>;
   const forced = (w.supplyMode ?? 'auto') !== 'auto';

@@ -1,4 +1,4 @@
-import type { Db } from '@/db/types';
+import type { Db, Row } from '@/db/types';
 import { getRow } from '@/db/rowStore';
 import { queryExportInvoices } from '@/export/exportData';
 import { buildGstr1, type G1Input, type G1Invoice, type TaxCategory } from '@/domain/gstr1';
@@ -22,6 +22,17 @@ export async function loadGstr1Input(db: Db, companyId: string, year: number, mo
       cgstPaise: Number(it.cgst_paise), sgstPaise: Number(it.sgst_paise), igstPaise: Number(it.igst_paise),
     })),
   }));
+  // A cancelled invoice that was later deleted still used up its number, so it stays in the documents-issued table.
+  const gone = await db.all<Row>(
+    `SELECT invoice_number, invoice_seq, series, invoice_date FROM invoices WHERE deleted_at IS NOT NULL AND status = 'cancelled' AND invoice_number IS NOT NULL AND invoice_date BETWEEN ? AND ?`,
+    [`${year}-${mm}-01`, `${year}-${mm}-${lastDay(year, month)}`],
+  );
+  for (const g of gone) {
+    invoices.push({
+      number: String(g.invoice_number), seq: g.invoice_seq === null || g.invoice_seq === undefined ? null : Number(g.invoice_seq), series: String(g.series ?? ''), date: String(g.invoice_date),
+      status: 'cancelled', buyerGstin: null, buyerName: '', pos: null, supply: 'intra', reverseCharge: false, grandPaise: 0, items: [],
+    });
+  }
   return { gstin: String(company?.gstin ?? '').trim().toUpperCase(), stateCode: String(company?.state_code ?? '').padStart(2, '0'), year, month, invoices };
 }
 
