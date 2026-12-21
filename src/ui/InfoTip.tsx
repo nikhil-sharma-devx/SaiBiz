@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { View } from 'react-native';
-import { Button, Dialog, IconButton, Portal, Text } from 'react-native-paper';
+import { Dialog, IconButton, Portal, Text } from 'react-native-paper';
 import { HELP, type HelpKey } from './helpContent';
 import { colors } from './theme';
+import { Button } from './components';
 
 /** Small "i" button that opens a plain-language explanation of a field. */
 export function InfoTip({ topic }: { topic: HelpKey }) {
