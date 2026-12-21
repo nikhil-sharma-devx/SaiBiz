@@ -74,7 +74,7 @@ export async function buildOpsReport(db: Db, key: OpsReportKey, r: { from: strin
     }
     case 'pay_group': {
       const rows: Cell[][] = [];
-      for (const g of await groupSummaries(db, today, true)) {
+      for (const g of (await groupSummaries(db, today, true)).filter((x) => !o.groupId || x.id === o.groupId)) {
         const e = await db.first<{ s: number | null }>(`SELECT SUM(cost_paise) s FROM production_entries WHERE group_id=? AND deleted_at IS NULL AND entry_date BETWEEN ? AND ?`, [g.id, r.from, r.to]);
         const p = await db.first<{ s: number | null }>(`SELECT SUM(amount_paise) s FROM labour_payments WHERE group_id=? AND deleted_at IS NULL AND payment_date BETWEEN ? AND ?`, [g.id, r.from, r.to]);
         rows.push([g.name, Number(e?.s ?? 0), Number(p?.s ?? 0), g.balancePaise, g.lastPaymentDate ?? '—']);
@@ -84,7 +84,7 @@ export async function buildOpsReport(db: Db, key: OpsReportKey, r: { from: strin
     case 'pending':
     case 'advance': {
       const pend = key === 'pending';
-      const rows = (await groupSummaries(db, today, true)).filter((g) => (pend ? g.balancePaise > 0 : g.balancePaise < 0)).map((g) => [g.name, Math.abs(g.balancePaise), g.lastPaymentDate ?? '—']);
+      const rows = (await groupSummaries(db, today, true)).filter((g) => (!o.groupId || g.id === o.groupId) && (pend ? g.balancePaise > 0 : g.balancePaise < 0)).map((g) => [g.name, Math.abs(g.balancePaise), g.lastPaymentDate ?? '—']);
       return out([T('Group'), M(pend ? 'Payment pending' : 'Advance given'), T('Last payment')], rows, ['Total', sum(rows, 1), ''], `as of ${today}`);
     }
     case 'att_daily': {

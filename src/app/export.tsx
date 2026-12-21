@@ -34,7 +34,10 @@ export default function ExportCenter() {
   const filter: ExportFilter | null = useMemo(() => {
     try {
       if (mode === 'preset') { const r = resolveRange(preset, todayIso(), preset === 'custom' ? custom : undefined); return { ...r, includeCancelled: cancelled }; }
-      if (mode === 'numbers') return { fiscalYear: fy, seqFrom: seqFrom ? Number(seqFrom) : undefined, seqTo: seqTo ? Number(seqTo) : undefined, includeCancelled: cancelled };
+      if (mode === 'numbers') {
+        if ((seqFrom && !/^\d+\$/.test(seqFrom)) || (seqTo && !/^\d+\$/.test(seqTo))) return null;
+        return { fiscalYear: fy, seqFrom: seqFrom ? Number(seqFrom) : undefined, seqTo: seqTo ? Number(seqTo) : undefined, includeCancelled: cancelled };
+      }
       return { invoiceIds: [...picked], includeCancelled: cancelled };
     } catch { return null; }
   }, [mode, preset, custom, fy, seqFrom, seqTo, picked, cancelled]);
@@ -69,12 +72,13 @@ export default function ExportCenter() {
               <TextInput mode="outlined" dense label="From invoice no. (sequence)" value={seqFrom} onChangeText={setSeqFrom} keyboardType="number-pad" style={{ flex: 1 }} />
               <TextInput mode="outlined" dense label="To" value={seqTo} onChangeText={setSeqTo} keyboardType="number-pad" style={{ flex: 1 }} />
             </Row>
+            {filter === null ? <Text style={{ color: colors.red, ...typo.caption }}>Use whole numbers only, for example 12 to 30.</Text> : null}
           </>
         ) : null}
         {mode === 'selected' ? (
           <View>
-            <Text style={{ color: colors.muted, marginBottom: 4 }}>{picked.size} selected</Text>
-            {(all ?? []).slice().reverse().map((f) => (
+            <Text style={{ color: colors.muted, marginBottom: 4 }}>{(all ?? []).filter((f) => picked.has(f.invoice.id as string) && (cancelled || f.invoice.status !== 'cancelled')).length} selected</Text>
+            {(all ?? []).filter((f) => cancelled || f.invoice.status !== 'cancelled').reverse().map((f) => (
               <Pressable key={f.invoice.id as string} onPress={() => toggle(f.invoice.id as string)} style={{ flexDirection: 'row', alignItems: 'center', minHeight: 48 }} accessibilityRole="checkbox" accessibilityState={{ checked: picked.has(f.invoice.id as string) }}>
                 <Checkbox status={picked.has(f.invoice.id as string) ? 'checked' : 'unchecked'} />
                 <View style={{ flex: 1 }}><Text style={{ fontWeight: '600' }}>{String(f.invoice.invoice_number)}</Text><Text style={{ color: colors.muted, ...typo.caption }}>{String(f.invoice.buyer_name)} · {dmy(f.invoice.invoice_date as string)}</Text></View>
@@ -112,6 +116,7 @@ export default function ExportCenter() {
         <SegmentRow value={copies} onChange={setCopies} options={[{ value: 'original', label: 'Original' }, { value: 'duplicate', label: 'Duplicate' }, { value: 'both', label: 'Both copies' }]} />
         <ExportBar
           disabled={empty}
+          resetKey={`${name}|${copies}|${(list ?? []).map((f) => f.invoice.id).join(',')}`}
           message={`Please find attached ${sum.count} invoice${sum.count === 1 ? '' : 's'} (total ₹${(sum.totalPaise / 100).toLocaleString('en-IN')}).`}
           makePdf={() => generateInvoicePdfs(env.db, { fulls: list ?? [], copies: copyKinds, companyId, baseName: name })}
           makeXlsx={() => generateInvoiceXlsx(env.db, list ?? [], name)}

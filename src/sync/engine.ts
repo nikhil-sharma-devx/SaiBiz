@@ -290,13 +290,25 @@ export class SyncEngine {
    * keep_server: discard local edit. keep_local: re-queue local data on top of the server
    * version (refused for issued invoices: their financial data is never overwritten).
    */
-  async resolveConflict(conflictId: string, choice: 'keep_server' | 'keep_local'): Promise<void> {
+  async resolveConflict(conflictId: string, choice: 'keep_server' | 'keep_local' | 'discard_local'): Promise<void> {
     const { db, clock } = this.o.env;
     const c = await db.first<Row>(`SELECT * FROM sync_conflicts WHERE id=? AND resolved_at IS NULL`, [conflictId]);
     if (!c) throw new Error('Conflict not found or already resolved');
     const table = c.table_name as string;
     const rowId = c.row_id as string;
     const server = c.server_json ? (JSON.parse(c.server_json as string) as Plain) : null;
+
+    if (choice === 'discard_local') {
+      // The cloud refused this record and holds no copy. Drop it on this phone and from the upload queue so it stops blocking.
+      if (server) throw new Error('The cloud has a copy of this record. Choose which version to keep instead.');
+      if (table === 'invoices') throw new Error('An issued invoice cannot be discarded. Open it and renumber it instead.');
+      await db.transaction(async () => {
+        await db.run(`UPDATE ${table} SET deleted_at=?, sync_status='synced' WHERE id=?`, [clock.now(), rowId]);
+        await db.run(`DELETE FROM sync_queue WHERE table_name=? AND row_id=?`, [table, rowId]);
+        await db.run(`UPDATE sync_conflicts SET resolved_at=? WHERE id=?`, [clock.now(), conflictId]);
+      });
+      return;
+    }
 
     if (choice === 'keep_server') {
       if (!server) throw new Error('No server copy exists to keep');
