@@ -233,21 +233,59 @@ ALTER TABLE stock_movements ADD COLUMN purchase_id TEXT;
   },
   {
     version: 4,
-    name: 'invoice supply mode, labour ledger',
+    name: 'invoice supply mode',
     sql: `
 ALTER TABLE invoices ADD COLUMN supply_mode TEXT NOT NULL DEFAULT 'auto';
-
-CREATE TABLE labourers (${base},
-  name TEXT NOT NULL, phone TEXT, rate_per_brick_paise INTEGER NOT NULL DEFAULT 0, notes TEXT,
-  archived INTEGER NOT NULL DEFAULT 0
+`,
+  },
+  {
+    version: 5,
+    name: 'labour groups, attendance, production, labour payments, stock source keys',
+    sql: `
+CREATE TABLE labour_groups (${base},
+  name TEXT NOT NULL, contact_person TEXT, phone TEXT, default_rate_paise INTEGER NOT NULL DEFAULT 0,
+  unit TEXT NOT NULL DEFAULT 'Pcs', work_category TEXT, joined_date TEXT, is_active INTEGER NOT NULL DEFAULT 1, notes TEXT
 );
 
-CREATE TABLE labour_entries (${base},
-  labourer_id TEXT NOT NULL REFERENCES labourers(id), entry_date TEXT NOT NULL,
-  entry_type TEXT NOT NULL, bricks INTEGER NOT NULL DEFAULT 0, rate_paise INTEGER NOT NULL DEFAULT 0,
-  amount_paise INTEGER NOT NULL CHECK (amount_paise > 0), method TEXT, notes TEXT
+CREATE TABLE labour_members (${base},
+  name TEXT NOT NULL, phone TEXT, joined_date TEXT, is_active INTEGER NOT NULL DEFAULT 1, notes TEXT
 );
-CREATE INDEX labour_entries_labourer_idx ON labour_entries(labourer_id);
+
+-- Which group a member belongs to, and for which dates. Transfers close one row and open another.
+CREATE TABLE labour_group_memberships (${base},
+  member_id TEXT NOT NULL REFERENCES labour_members(id), group_id TEXT NOT NULL REFERENCES labour_groups(id),
+  from_date TEXT NOT NULL, to_date TEXT
+);
+CREATE INDEX labour_memberships_group_idx ON labour_group_memberships(group_id);
+CREATE INDEX labour_memberships_member_idx ON labour_group_memberships(member_id);
+
+CREATE TABLE labour_attendance (${base},
+  attendance_date TEXT NOT NULL, group_id TEXT NOT NULL REFERENCES labour_groups(id), member_id TEXT, worker_name TEXT,
+  present INTEGER NOT NULL DEFAULT 1, minutes INTEGER, remarks TEXT
+);
+CREATE INDEX labour_attendance_day_idx ON labour_attendance(attendance_date, group_id);
+
+CREATE TABLE production_entries (${base},
+  entry_date TEXT NOT NULL, start_time TEXT, end_time TEXT, group_id TEXT NOT NULL REFERENCES labour_groups(id),
+  product_id TEXT, product_name TEXT, labourers_present INTEGER NOT NULL DEFAULT 0,
+  quantity_milli INTEGER NOT NULL CHECK (quantity_milli > 0), unit TEXT NOT NULL DEFAULT 'Pcs',
+  rate_paise INTEGER NOT NULL DEFAULT 0, cost_paise INTEGER NOT NULL DEFAULT 0, shift TEXT, notes TEXT
+);
+CREATE INDEX production_entries_day_idx ON production_entries(entry_date, group_id);
+
+CREATE TABLE labour_payments (${base},
+  group_id TEXT NOT NULL REFERENCES labour_groups(id), payment_date TEXT NOT NULL,
+  amount_paise INTEGER NOT NULL CHECK (amount_paise > 0), method TEXT NOT NULL DEFAULT 'Cash', reference TEXT,
+  payment_type TEXT NOT NULL DEFAULT 'regular', notes TEXT
+);
+CREATE INDEX labour_payments_group_idx ON labour_payments(group_id, payment_date);
+
+-- Every automatic stock movement carries the key of the document that caused it, so it can never post twice.
+ALTER TABLE stock_movements ADD COLUMN source_key TEXT;
+ALTER TABLE stock_movements ADD COLUMN production_id TEXT;
+CREATE UNIQUE INDEX stock_movements_source_uq ON stock_movements(source_key)
+  WHERE source_key IS NOT NULL AND deleted_at IS NULL;
+CREATE INDEX stock_movements_day_idx ON stock_movements(movement_date, product_id);
 `,
   },
 ];
