@@ -413,3 +413,49 @@ describe('link billing with inventory', () => {
     await expect(db.run(`INSERT INTO stock_movements (id,user_id,created_at,updated_at,product_id,movement_type,quantity_milli,movement_date,source_key) VALUES ('dup','u1','t','t','${p.id as string}','sale',-1,'2026-06-10','${move.source_key}')`)).rejects.toThrow();
   });
 });
+
+describe('per-invoice "sync with inventory" switch', () => {
+  const setupStock = async () => {
+    const s = await setup();
+    const p = await saveRow(s.env, 'products', { name: 'Fly Ash Bricks', uom: 'Pcs', track_inventory: true });
+    await addStockMovement(s.env, { productId: p.id as string, type: 'opening', quantity: '5000', date: '2026-06-01' });
+    const items = [{ productId: p.id as string, name: 'Fly Ash Bricks', uom: 'Pcs', quantityMilli: 1_000_000, ratePaise: 500, taxCategory: 'taxable' as const, gstRateBp: 500 }];
+    return { ...s, items };
+  };
+
+  it('switch off: the bill is issued and stock is untouched, even when the default is to sync', async () => {
+    const { db, env, companyId, items } = await setupStock();
+    const id = await issueInvoice(env, input(companyId, { items, syncInventory: false }));
+    expect((await getInvoiceFull(db, id))!.invoice.status).toBe('issued');
+    expect((await getInvoiceFull(db, id))!.invoice.inventory_sync).toBe(false);
+    expect((await stockLevels(db))[0]!.remainingMilli).toBe(5_000_000);
+  });
+
+  it('switch off also skips the stock check, so a bill larger than stock is still issued', async () => {
+    const { db, env, companyId, items } = await setupStock();
+    await issueInvoice(env, input(companyId, { items: [{ ...items[0]!, quantityMilli: 9_000_000 }], syncInventory: false }));
+    expect((await stockLevels(db))[0]!.remainingMilli).toBe(5_000_000);
+  });
+
+  it('switch on deducts even when the global default is off', async () => {
+    const { db, env, companyId, items } = await setupStock();
+    await saveOpsSettings(env, { linkBilling: false });
+    await issueInvoice(env, input(companyId, { items, syncInventory: true }));
+    expect((await stockLevels(db))[0]!.remainingMilli).toBe(4_000_000);
+  });
+
+  it('the choice is saved with the draft and used when it is issued later; cancelling a non-synced bill changes nothing', async () => {
+    const { db, env, companyId, items } = await setupStock();
+    const draft = await saveDraft(env, input(companyId, { items, syncInventory: false }));
+    expect((await getInvoiceFull(db, draft))!.invoice.inventory_sync).toBe(false);
+    await issueInvoice(env, input(companyId, { id: draft, items, syncInventory: false }));
+    await cancelInvoice(env, draft, 'x');
+    expect((await stockLevels(db))[0]!.remainingMilli).toBe(5_000_000);
+  });
+
+  it('leaving it unset follows the global default', async () => {
+    const { db, env, companyId, items } = await setupStock();
+    await issueInvoice(env, input(companyId, { items }));
+    expect((await stockLevels(db))[0]!.remainingMilli).toBe(4_000_000);
+  });
+});

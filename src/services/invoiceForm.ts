@@ -14,7 +14,7 @@ export function formToInput(v: InvoiceFormValues, companyId: string, id?: string
     buyerIdNumber: v.buyerIdNumber || undefined, buyerState: v.buyerState || undefined, buyerStateCode: v.buyerStateCode || undefined,
     buyerPhone: v.buyerPhone || undefined, buyerEmail: v.buyerEmail || undefined, buyerPinCode: v.buyerPinCode || undefined,
     invoiceDate: v.invoiceDate, dueDate: v.dueDate || null, paymentType: v.paymentType, challanNo: v.challanNo || undefined,
-    ewayBillNo: v.ewayBillNo || undefined, reverseCharge: v.reverseCharge, supplyMode: v.supplyMode ?? 'auto', items: v.items.map(itemToInput),
+    ewayBillNo: v.ewayBillNo || undefined, reverseCharge: v.reverseCharge, supplyMode: v.supplyMode ?? 'auto', syncInventory: v.syncInventory, items: v.items.map(itemToInput),
     discountPaise: parseRupeesToPaise(v.discount || '0') ?? 0, otherChargesPaise: parseRupeesToPaise(v.otherCharges || '0') ?? 0,
     otherChargesLabel: v.otherChargesLabel || undefined, notes: v.notes || undefined,
   };
@@ -98,7 +98,7 @@ export function fullToForm(f: InvoiceFull): InvoiceFormValues {
     customerId: (i.customer_id as string) ?? null, buyerName: s(i.buyer_name), buyerAddress: s(i.buyer_address), buyerIdType: i.buyer_id_type as InvoiceFormValues['buyerIdType'],
     buyerIdNumber: s(i.buyer_id_number), buyerState: s(i.buyer_state), buyerStateCode: s(i.buyer_state_code), buyerPhone: s(i.buyer_phone), buyerEmail: s(i.buyer_email), buyerPinCode: s(i.buyer_pin_code),
     invoiceDate: s(i.invoice_date), dueDate: s(i.due_date), paymentType: i.payment_type as 'cash' | 'credit', challanNo: s(i.challan_no), ewayBillNo: s(i.eway_bill_no),
-    reverseCharge: !!i.reverse_charge, supplyMode: ((i.supply_mode as SupplyMode) ?? 'auto'), discount: i.discount_paise ? paiseToDecimal(i.discount_paise as number) : '', otherCharges: i.other_charges_paise ? paiseToDecimal(i.other_charges_paise as number) : '',
+    reverseCharge: !!i.reverse_charge, supplyMode: ((i.supply_mode as SupplyMode) ?? 'auto'), syncInventory: i.inventory_sync == null ? undefined : !!i.inventory_sync, discount: i.discount_paise ? paiseToDecimal(i.discount_paise as number) : '', otherCharges: i.other_charges_paise ? paiseToDecimal(i.other_charges_paise as number) : '',
     otherChargesLabel: s(i.other_charges_label), notes: s(i.notes),
     items: f.items.map((it) => ({
       key: it.id as string, productId: (it.product_id as string) ?? null, name: s(it.name), description: s(it.description), hsn: s(it.hsn), uom: s(it.uom),

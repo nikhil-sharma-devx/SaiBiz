@@ -16,7 +16,7 @@ const FLAGS: { key: Flag; title: string; hint: string; group: 'Labour' | 'Invent
   { key: 'hourlyTracking', group: 'Labour', title: 'Hourly production tracking', hint: 'Adds start and end time to production entries.' },
   { key: 'shiftTracking', group: 'Labour', title: 'Shift-wise production tracking', hint: 'Adds a shift field to production entries.' },
   { key: 'linkProduction', group: 'Inventory', title: 'Link production with inventory', hint: 'A production entry for a product adds that quantity to stock.' },
-  { key: 'linkBilling', group: 'Inventory', title: 'Link billing with inventory', hint: 'Issuing an invoice takes stock out for stock-tracked products; cancelling puts it back. Off = billing never touches stock.' },
+  { key: 'linkBilling', group: 'Inventory', title: 'Link billing with inventory (default)', hint: 'The starting choice for the “Sync with inventory” switch on each new invoice. Syncing takes stock out when issued; cancelling puts it back. You can change it per invoice.' },
   { key: 'allowNegativeStock', group: 'Inventory', title: 'Allow negative stock', hint: 'Off: an invoice or stock-out larger than the stock in hand is refused with a clear message.' },
 ];
 

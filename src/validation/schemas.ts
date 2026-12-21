@@ -113,6 +113,7 @@ export const invoiceFormSchema = z.object({
   challanNo: optional, ewayBillNo: optional,
   reverseCharge: z.boolean(),
   supplyMode: z.enum(['auto', 'intra', 'inter']).optional(),
+  syncInventory: z.boolean().optional(),
   items: z.array(itemSchema).min(1, 'Add at least one item'),
   discount: money('discount', false),
   otherCharges: money('amount', false),
