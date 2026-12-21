@@ -24,6 +24,9 @@ const SECTIONS: Section[] = [
   ] },
   { title: 'Operations', items: [
     { title: 'Inventory', subtitle: 'Day-wise stock of bricks and materials', icon: 'warehouse', href: '/inventory' },
+    { title: 'Brick costing', subtitle: 'What one brick costs and what you earn', icon: 'calculator-variant-outline', href: '/costing' },
+    { title: 'Maintenance', subtitle: 'Repairs, spares and engineer visits', icon: 'wrench-outline', href: '/maintenance' },
+    { title: 'Electricity & bills', subtitle: 'Bills, due dates and daily burn', icon: 'flash-outline', href: '/bills' },
     { title: 'Transport', subtitle: 'Vehicles, trips and freight payments', icon: 'truck-delivery-outline', href: '/transport' },
     { title: 'Labour & production', subtitle: 'Crews, daily work and wages', icon: 'account-hard-hat', href: '/labour' },
   ] },

@@ -41,6 +41,8 @@ export default function LabourHub() {
     { icon: 'clipboard-check-outline', label: 'Attendance', hint: 'Who came today', onPress: () => go('/labour/attendance') },
     { icon: 'account-multiple-outline', label: 'Members', hint: 'People in each crew', onPress: () => go('/labour/members') },
     { icon: 'wall', label: 'Work log', hint: 'Every entry', onPress: () => go('/labour/production') },
+    { icon: 'calculator-variant-outline', label: 'Daily materials', hint: 'Log fly ash, cement used', onPress: () => go('/costing/day') },
+    { icon: 'cash-register', label: 'Brick costing', hint: 'Cost and profit per brick', onPress: () => go('/costing') },
     { icon: 'truck-delivery-outline', label: 'Transport', hint: 'Vehicles and trips', onPress: () => go('/transport') },
     { icon: 'warehouse', label: 'Inventory', hint: 'Stock in hand', onPress: () => go('/inventory') },
     { icon: 'chart-box-outline', label: 'Reports', hint: 'Totals and exports', onPress: () => go('/labour/reports') },

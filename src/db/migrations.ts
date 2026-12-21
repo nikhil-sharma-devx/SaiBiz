@@ -331,4 +331,43 @@ ALTER TABLE production_entries ADD COLUMN trip_id TEXT;
 ALTER TABLE production_entries ADD COLUMN rate_per INTEGER NOT NULL DEFAULT 1;
 `,
   },
+  {
+    version: 8,
+    name: 'brick costing (daily batches and materials) and utility bills',
+    sql: `
+-- One row per day's brick run: how many were made. Materials used that day hang off it.
+CREATE TABLE production_batches (${base},
+  batch_date TEXT NOT NULL, product_id TEXT, product_name TEXT, bricks_made_milli INTEGER NOT NULL CHECK (bricks_made_milli > 0), notes TEXT
+);
+CREATE INDEX production_batches_day_idx ON production_batches(batch_date);
+
+CREATE TABLE batch_materials (${base},
+  -- product_id is empty for loose materials (lime, fly ash bought by the load, sand...) that are costed by name and not tracked in inventory.
+  batch_id TEXT NOT NULL REFERENCES production_batches(id), product_id TEXT, product_name TEXT NOT NULL, unit TEXT,
+  quantity_milli INTEGER NOT NULL CHECK (quantity_milli > 0), unit_cost_paise INTEGER NOT NULL DEFAULT 0 CHECK (unit_cost_paise >= 0), cost_paise INTEGER NOT NULL DEFAULT 0 CHECK (cost_paise >= 0)
+);
+CREATE INDEX batch_materials_batch_idx ON batch_materials(batch_id);
+
+-- Electricity (and other running-cost) bills: when received, the period they cover, the amount and the pay-by date.
+CREATE TABLE utility_bills (${base},
+  bill_type TEXT NOT NULL DEFAULT 'electricity', bill_no TEXT, bill_date TEXT NOT NULL, period_from TEXT, period_to TEXT, units_milli INTEGER NOT NULL DEFAULT 0,
+  amount_paise INTEGER NOT NULL CHECK (amount_paise > 0), due_date TEXT, notes TEXT
+);
+CREATE INDEX utility_bills_day_idx ON utility_bills(bill_date);
+
+-- Plant upkeep: repairs, spares, engineer visits, servicing. amount = parts + service (engineer / labour charge).
+CREATE TABLE maintenance_jobs (${base},
+  job_date TEXT NOT NULL, category TEXT NOT NULL DEFAULT 'machinery', asset TEXT, item TEXT NOT NULL, vendor TEXT, engineer_name TEXT, engineer_phone TEXT,
+  parts_paise INTEGER NOT NULL DEFAULT 0 CHECK (parts_paise >= 0), service_paise INTEGER NOT NULL DEFAULT 0 CHECK (service_paise >= 0),
+  amount_paise INTEGER NOT NULL CHECK (amount_paise > 0), paid_on TEXT, next_service_date TEXT, notes TEXT
+);
+CREATE INDEX maintenance_jobs_day_idx ON maintenance_jobs(job_date);
+
+CREATE TABLE utility_payments (${base},
+  bill_id TEXT NOT NULL REFERENCES utility_bills(id), payment_date TEXT NOT NULL,
+  amount_paise INTEGER NOT NULL CHECK (amount_paise > 0), method TEXT NOT NULL DEFAULT 'Cash', reference TEXT, notes TEXT
+);
+CREATE INDEX utility_payments_bill_idx ON utility_payments(bill_id);
+`,
+  },
 ];
