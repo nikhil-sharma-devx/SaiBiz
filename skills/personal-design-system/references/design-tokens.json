@@ -1,0 +1,58 @@
+{
+  "$comment": "Extracted from Finora src/ui/theme.ts + features/theme/accents.ts. Semantic names generalised (expense->negative, income->positive). Brand = accent + hero only.",
+  "color": {
+    "light": {
+      "background": "#F3F5F4", "surface": "#FFFFFF", "surfaceAlt": "#EDF1EF",
+      "border": "#E2E8E5", "borderStrong": "#C9D3CF",
+      "text": "#0C1A17", "textMuted": "#56665F", "textSubtle": "#8A9893",
+      "primary": "#0F766E", "primaryPressed": "#0B5F58", "primarySoft": "#DDF1EE", "onPrimary": "#FFFFFF",
+      "negative": "#D93F45", "negativeSoft": "#FCE9EA",
+      "positive": "#15803D", "positiveSoft": "#E3F4E8",
+      "warning": "#B45309", "warningSoft": "#FDF0DC",
+      "overlay": "rgba(8, 20, 18, 0.45)",
+      "hero": "#0F766E", "heroText": "#FFFFFF", "heroMuted": "rgba(255,255,255,0.75)"
+    },
+    "dark": {
+      "background": "#090F0E", "surface": "#111917", "surfaceAlt": "#18221F",
+      "border": "#202C29", "borderStrong": "#2D3C38",
+      "text": "#E9F1EF", "textMuted": "#9AADA8", "textSubtle": "#6B7D78",
+      "primary": "#2DD4BF", "primaryPressed": "#5EEAD4", "primarySoft": "#0E2C28", "onPrimary": "#03201C",
+      "negative": "#FF6B6E", "negativeSoft": "#341A1C",
+      "positive": "#4ADE80", "positiveSoft": "#102A1A",
+      "warning": "#F5A524", "warningSoft": "#33260E",
+      "overlay": "rgba(0, 0, 0, 0.6)",
+      "hero": "#0F3B37", "heroText": "#E9F1EF", "heroMuted": "rgba(233,241,239,0.7)"
+    },
+    "accents": {
+      "teal":     { "light": { "primary": "#0F766E", "primaryPressed": "#0B5F58", "primarySoft": "#DDF1EE", "onPrimary": "#FFFFFF", "hero": "#0F766E" }, "dark": { "primary": "#2DD4BF", "primaryPressed": "#5EEAD4", "primarySoft": "#0E2C28", "onPrimary": "#03201C", "hero": "#0F3B37" } },
+      "indigo":   { "light": { "primary": "#4F46E5", "primaryPressed": "#4338CA", "primarySoft": "#E7E6FD", "onPrimary": "#FFFFFF", "hero": "#4338CA" }, "dark": { "primary": "#A5B4FC", "primaryPressed": "#C7D2FE", "primarySoft": "#1E1F45", "onPrimary": "#13154A", "hero": "#272A63" } },
+      "ocean":    { "light": { "primary": "#1D4ED8", "primaryPressed": "#1E40AF", "primarySoft": "#E0E9FC", "onPrimary": "#FFFFFF", "hero": "#1D4ED8" }, "dark": { "primary": "#7CB0FF", "primaryPressed": "#A9CBFF", "primarySoft": "#0F2240", "onPrimary": "#06193A", "hero": "#14305C" } },
+      "violet":   { "light": { "primary": "#7C3AED", "primaryPressed": "#6D28D9", "primarySoft": "#EEE5FD", "onPrimary": "#FFFFFF", "hero": "#6D28D9" }, "dark": { "primary": "#C4A5FF", "primaryPressed": "#DCC8FF", "primarySoft": "#251A3E", "onPrimary": "#1F0B47", "hero": "#35215E" } },
+      "berry":    { "light": { "primary": "#BE185D", "primaryPressed": "#9D174D", "primarySoft": "#FBE4EF", "onPrimary": "#FFFFFF", "hero": "#9D174D" }, "dark": { "primary": "#F9A8D4", "primaryPressed": "#FBCFE8", "primarySoft": "#381328", "onPrimary": "#3B0A24", "hero": "#4C1733" } },
+      "graphite": { "light": { "primary": "#334155", "primaryPressed": "#1E293B", "primarySoft": "#E3E8EF", "onPrimary": "#FFFFFF", "hero": "#1E293B" }, "dark": { "primary": "#CBD5E1", "primaryPressed": "#E2E8F0", "primarySoft": "#1E2733", "onPrimary": "#0F172A", "hero": "#243041" } }
+    },
+    "categorical": ["#F97316","#EF4444","#EC4899","#A855F7","#6366F1","#3B82F6","#0EA5E9","#06B6D4","#14B8A6","#10B981","#84CC16","#EAB308","#B45309","#64748B","#78716C","#0F766E"]
+  },
+  "space": { "xxs": 2, "xs": 4, "sm": 8, "md": 12, "lg": 16, "xl": 20, "xxl": 24, "xxxl": 32, "huge": 48 },
+  "radius": { "sm": 8, "md": 12, "lg": 16, "xl": 22, "pill": 999 },
+  "font": { "family": "Inter", "weights": { "regular": 400, "medium": 500, "semibold": 600, "bold": 700 } },
+  "type": {
+    "display":    { "weight": 700, "size": 34, "lineHeight": 40, "letterSpacing": -0.6 },
+    "title":      { "weight": 700, "size": 24, "lineHeight": 30, "letterSpacing": -0.3 },
+    "headline":   { "weight": 600, "size": 17, "lineHeight": 22, "letterSpacing": -0.1 },
+    "body":       { "weight": 400, "size": 15, "lineHeight": 21 },
+    "bodyStrong": { "weight": 600, "size": 15, "lineHeight": 21 },
+    "label":      { "weight": 500, "size": 14, "lineHeight": 19 },
+    "caption":    { "weight": 500, "size": 12, "lineHeight": 16 },
+    "overline":   { "weight": 600, "size": 11, "lineHeight": 14, "letterSpacing": 0.8, "uppercase": true }
+  },
+  "elevation": {
+    "card":   { "shadowColor": "#0C1A17", "opacity": 0.05, "radius": 8,  "offsetY": 2, "androidElevation": 1 },
+    "raised": { "shadowColor": "#0C1A17", "opacity": 0.16, "radius": 16, "offsetY": 6, "androidElevation": 6 }
+  },
+  "size": { "buttonLg": 52, "buttonMd": 42, "input": 50, "inputLarge": 72, "iconButton": 40, "fab": 60, "row": 56, "hairline": "StyleSheet.hairlineWidth" },
+  "layout": { "wideBreakpoint": 768, "maxContentWidth": 1040, "formMaxWidth": 640, "sheetMaxWidth": 560, "screenGutter": 16 },
+  "motion": { "toastFadeMs": 180, "toastDurationMs": 3500, "toastWithActionMs": 8000, "skeletonPulseMs": 700, "skeletonOpacity": [0.5, 1], "searchDebounceMs": 250, "doubleTapMs": 320 },
+  "opacity": { "pressed": 0.85, "pressedIcon": 0.7, "pressedRow": 0.6, "disabled": 0.45 },
+  "iconBadge": { "radiusRatio": 0.32, "iconRatio": 0.5, "tintAlpha": 0.12 }
+}
