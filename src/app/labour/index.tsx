@@ -26,7 +26,8 @@ export default function LabourHub() {
   const { data } = useDbQuery(async (db) => {
     const from = addDaysIso(today, -RANGE[period].days);
     return {
-      dash: await labourDashboard(db, today), groups: await groupSummaries(db, today, false), allGroups: await listGroups(db, true), settings: await getOpsSettings(db),
+      dash: await labourDashboard(db, today), // An inactive crew you still owe stays visible.
+      groups: (await groupSummaries(db, today, true)).filter((g) => g.isActive || g.balancePaise !== 0), allGroups: await listGroups(db, true), settings: await getOpsSettings(db),
       points: await trend(db, from, today, period), stock: await stockLevels(db),
     };
   }, [period]);
@@ -79,7 +80,7 @@ export default function LabourHub() {
         ) : groups.map((g) => (
           <Card key={g.id} onPress={() => go(`/labour/group/${g.id}`)} style={{ padding: spacing.md, gap: 6 }}>
             <Row style={{ justifyContent: 'space-between' }}>
-              <Text numberOfLines={1} style={{ ...typo.body, fontWeight: '700', flex: 1 }}>{g.name}</Text>
+              <Text numberOfLines={1} style={{ ...typo.body, fontWeight: '700', flex: 1 }}>{g.name}{g.isActive ? '' : ' (inactive)'}</Text>
               {g.balancePaise > 0 ? <Chip label={`Pending ${formatINR(g.balancePaise)}`} tone="orange" /> : g.balancePaise < 0 ? <Chip label={`Advance ${formatINR(-g.balancePaise)}`} tone="blue" /> : <Chip label="Settled" tone="green" />}
             </Row>
             <View style={{ gap: 2 }}>
