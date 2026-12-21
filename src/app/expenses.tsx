@@ -11,7 +11,7 @@ import { colors, spacing, typo } from '@/ui/theme';
 import { dmy, todayIso, useAction, useDbQuery, useUndoable } from '@/ui/hooks';
 import { useSession } from '@/state/session';
 import { expenseSchema, type ExpenseForm } from '@/validation/schemas';
-import { EXPENSE_CATEGORIES, deleteExpense, saveExpense, restoreExpense } from '@/services/masterData';
+import { EXPENSE_CATEGORIES, MOVED_EXPENSE_CATEGORIES, deleteExpense, saveExpense, restoreExpense } from '@/services/masterData';
 import { expenseByCategory, listExpenses } from '@/repos/queries';
 import { PRESET_LABELS, resolveRange, type RangePreset } from '@/export/dateRanges';
 import { generateReportPdf, generateTableXlsx } from '@/export/actions';
@@ -61,6 +61,7 @@ export default function Expenses() {
         {(data?.list ?? []).length === 0 ? <EmptyState title="No expenses in this period" action="Add expense" onAction={() => open()} /> : (data?.list ?? []).map((e) => (
           <Card key={e.id as string} onPress={() => open(e)} style={{ padding: spacing.md, marginBottom: 8 }}>
             <Row style={{ justifyContent: 'space-between' }}><Text style={{ fontWeight: '700' }}>{e.category as string}</Text><Money paise={e.amount_paise as number} bold /></Row>
+            {MOVED_EXPENSE_CATEGORIES[e.category as string] ? <Text style={{ color: colors.orange, ...typo.caption }}>Older category. If this is also recorded in {MOVED_EXPENSE_CATEGORIES[e.category as string]}, delete one so it is not counted twice.</Text> : null}
             <Text style={{ color: colors.muted, ...typo.caption }}>{dmy(e.expense_date as string)} · {[e.vendor, e.payment_method, e.description].filter(Boolean).join(' · ')}</Text>
           </Card>
         ))}
@@ -81,7 +82,17 @@ export default function Expenses() {
           <Dialog.Title>{editing?.id ? 'Edit expense' : 'New expense'}</Dialog.Title>
           <Dialog.ScrollArea style={{ paddingHorizontal: 16 }}>
             <View style={{ gap: 6, paddingVertical: 8 }}>
-              <Controller control={control} name="category" render={({ field }) => <SegmentRow value={field.value} onChange={field.onChange} options={EXPENSE_CATEGORIES.map((c) => ({ value: c, label: c }))} />} />
+              <Controller control={control} name="category" render={({ field }) => {
+                // An old entry keeps its old category so it can still be edited; new entries only get the current ones.
+                const options = EXPENSE_CATEGORIES.includes(field.value) || !field.value ? EXPENSE_CATEGORIES : [field.value, ...EXPENSE_CATEGORIES];
+                const movedTo = MOVED_EXPENSE_CATEGORIES[field.value];
+                return (
+                  <>
+                    <SegmentRow value={field.value} onChange={field.onChange} options={options.map((c) => ({ value: c, label: c }))} />
+                    {movedTo ? <Text style={{ color: colors.orange, ...typo.caption }}>This kind of cost now has its own place: {movedTo}. Record new ones there so they are not counted twice. This old entry stays as it is.</Text> : null}
+                  </>
+                );
+              }} />
               <FormText control={control} name="amount" label="Amount ₹ *" keyboardType="decimal-pad" />
               <Controller control={control} name="expense_date" render={({ field, fieldState }) => <DateField label="Date" value={field.value} onChange={field.onChange} error={fieldState.error?.message} />} />
               <FormText control={control} name="vendor" label="Vendor" />

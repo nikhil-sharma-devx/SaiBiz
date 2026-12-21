@@ -45,7 +45,7 @@ export default function Inventory() {
 
   if (!data) return <Screen><Loading /></Screen>;
 
-  const open = (productId: string, name: string, uom: string) => { setDate(todayIso()); setType('production'); setDlg({ productId, name, uom }); };
+  const open = (productId: string, name: string, uom: string) => { setDate(todayIso()); setType('production'); setQty(''); setNotes(''); setDlg({ productId, name, uom }); };
   const save = async () => {
     if (!dlg) return;
     const ok = await run(() => addStockMovement(env, { productId: dlg.productId, type, quantity: qty, date, notes }));
@@ -101,7 +101,7 @@ export default function Inventory() {
                 {'\n'}<Text style={{ color: colors.muted, ...typo.caption }}>{STOCK_TYPE_LABEL[m.movement_type] ?? m.movement_type}{m.notes ? ` · ${m.notes}` : ''}</Text>
               </Text>
               <Chip label={`${m.quantity_milli > 0 ? '+' : ''}${milliToDecimal(m.quantity_milli) || '0'} ${m.uom}`} tone={m.quantity_milli < 0 ? 'red' : 'green'} />
-              {MANUAL.includes(m.movement_type) ? <Button compact textColor={colors.red} onPress={() => void undo(m.id)}>Remove</Button> : m.invoice_id ? <Button compact onPress={() => router.push(`/invoice/${m.invoice_id}`)}>Open</Button> : null}
+              {MANUAL.includes(m.movement_type) && !m.source_key ? <Button compact textColor={colors.red} onPress={() => void undo(m.id)}>Remove</Button> : m.invoice_id ? <Button compact onPress={() => router.push(`/invoice/${m.invoice_id}`)}>Open</Button> : null}
             </Row>
           ))}
         </Card>

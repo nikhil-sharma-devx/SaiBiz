@@ -1,3 +1,4 @@
+import { toast } from '@/ui/toast';
 import React, { useEffect } from 'react';
 import { View } from 'react-native';
 import { Dialog, Portal, Text } from 'react-native-paper';
@@ -19,11 +20,14 @@ export function PaymentDialog({ invoiceId, outstandingPaise, visible, onDismiss,
     resolver: zodResolver(paymentSchema),
     defaultValues: { amount: paiseToDecimal(outstandingPaise), date: todayIso(), method: methods[0] ?? 'Cash', reference: '', notes: '' },
   });
-  useEffect(() => { if (visible) reset({ amount: paiseToDecimal(outstandingPaise), date: todayIso(), method: methods[0] ?? 'Cash', reference: '', notes: '' }); }, [visible, outstandingPaise, methods, reset]);
+  // Keyed on the method names, not the array: a parent re-render (background sync) must not wipe what the user is typing.
+  const methodKey = methods.join('|');
+  useEffect(() => { if (visible) reset({ amount: paiseToDecimal(outstandingPaise), date: todayIso(), method: methods[0] ?? 'Cash', reference: '', notes: '' }); // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, outstandingPaise, methodKey, reset]);
 
   const submit = handleSubmit(async (v) => {
     const amt = parseRupeesToPaise(v.amount) ?? 0;
-    if (amt > outstandingPaise) { setValue('amount', paiseToDecimal(outstandingPaise)); return; }
+    if (amt > outstandingPaise) { setValue('amount', paiseToDecimal(outstandingPaise)); toast('That is more than the balance, so the amount was set to what is left. Check it and save again.', { tone: 'error' }); return; }
     const ok = await run(() => recordPayment(env, { invoiceId, amountPaise: amt, date: v.date, method: v.method, reference: v.reference, notes: v.notes }));
     if (ok) onDismiss();
   });

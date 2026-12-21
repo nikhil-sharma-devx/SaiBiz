@@ -20,8 +20,8 @@ const waNumber = (phone?: string | null) => {
 
 async function sendReminder(db: Db, companyId: string, customerKey: string, name: string) {
   const company = await getRow(db, 'companies', companyId);
-  const invs = (await listInvoices(db, { customerId: customerKey })).filter((i) => i.status === 'issued' && i.outstanding_paise > 0);
-  const list = invs.length ? invs : (await listInvoices(db, {})).filter((i) => i.status === 'issued' && i.outstanding_paise > 0 && i.buyer_name === name);
+  const invs = (await listInvoices(db, { customerId: customerKey, archived: 'all' })).filter((i) => i.status === 'issued' && i.outstanding_paise > 0);
+  const list = invs.length ? invs : (await listInvoices(db, { archived: 'all' })).filter((i) => i.status === 'issued' && i.outstanding_paise > 0 && i.buyer_name === name);
   if (list.length === 0) { toast('Nothing outstanding to remind about.', { tone: 'info' }); return; }
   const text = reminderMessage(name, String(company?.name ?? ''), list.map((i) => ({ number: String(i.invoice_number), date: i.invoice_date, due: i.outstanding_paise })));
   const cust = (await listCustomers(db, '', true)).find((c) => c.id === customerKey);

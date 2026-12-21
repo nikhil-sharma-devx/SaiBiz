@@ -54,7 +54,7 @@ export default function Ledger() {
         {preset === 'custom' ? <Row><View style={{ flex: 1 }}><DateField label="From" value={custom.from} onChange={(v) => setCustom({ ...custom, from: v })} /></View><View style={{ flex: 1 }}><DateField label="To" value={custom.to} onChange={(v) => setCustom({ ...custom, to: v })} /></View></Row> : null}
       </SectionCard>
 
-      {!customerId ? <EmptyState title="Choose a customer" hint="The statement is built from their real invoices and payments." /> : !led ? <Loading /> : (
+      {!customerId ? <EmptyState title="Choose a customer" hint="The statement is built from their real invoices and payments." /> : !range ? <EmptyState title="Check the dates" hint="From must be on or before To." /> : !led ? <Loading /> : (
         <>
           <SectionCard title="Statement">
             {led.entries.length === 0 ? <Text style={{ color: colors.muted }}>No transactions in this period.</Text> : led.entries.map((e, n) => (

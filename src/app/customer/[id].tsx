@@ -13,7 +13,7 @@ export default function CustomerDetail() {
   const { data } = useDbQuery(async (db) => {
     const c = await getRow(db, 'customers', id);
     const stats = (await listCustomers(db, '', true)).find((x) => x.id === id);
-    const invoices = await listInvoices(db, { customerId: id });
+    const invoices = await listInvoices(db, { customerId: id, archived: 'all' });
     return { c, stats, invoices };
   }, [id]);
   if (!data) return <Screen><Loading /></Screen>;

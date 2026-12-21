@@ -52,17 +52,17 @@ export async function ownerOverview(db: Db, today: string, from: string, to: str
   const billedPaise = inv.reduce((a, x) => a + x.grand_total_paise, 0);
   const c = (await brickCosting(db, from, to)).costs;
   const one = async (sql: string, args: string[] = [from, to]) => Number((await db.first<{ s: number | null }>(sql, args))?.s ?? 0);
-  const transport = await one(`SELECT SUM(freight_paise) s FROM transport_trips WHERE deleted_at IS NULL AND trip_date BETWEEN ? AND ?`);
+  const transport = c.freight; // all trips, the same figure the brick costing uses
   const costs = { materials: c.materials, labour: c.labour + c.loading, electricity: c.electricity, maintenance: c.maintenance, transport, other: c.other };
   const totalCostPaise = Object.values(costs).reduce((a, x) => a + x, 0);
   const profitPaise = salesPaise - totalCostPaise;
 
   const receivedPaise = await one(`SELECT SUM(p.amount_paise) s FROM invoice_payments p JOIN invoices i ON i.id=p.invoice_id WHERE p.deleted_at IS NULL AND i.deleted_at IS NULL AND i.status<>'cancelled' AND p.payment_date BETWEEN ? AND ?`);
   const paidOutPaise =
-    await one(`SELECT SUM(amount_paise) s FROM purchase_payments WHERE deleted_at IS NULL AND payment_date BETWEEN ? AND ?`) +
-    await one(`SELECT SUM(amount_paise) s FROM labour_payments WHERE deleted_at IS NULL AND payment_date BETWEEN ? AND ?`) +
-    await one(`SELECT SUM(amount_paise) s FROM transport_payments WHERE deleted_at IS NULL AND payment_date BETWEEN ? AND ?`) +
-    await one(`SELECT SUM(amount_paise) s FROM utility_payments WHERE deleted_at IS NULL AND payment_date BETWEEN ? AND ?`) +
+    await one(`SELECT SUM(p.amount_paise) s FROM purchase_payments p JOIN purchases x ON x.id=p.purchase_id WHERE p.deleted_at IS NULL AND x.deleted_at IS NULL AND x.status='finalized' AND p.payment_date BETWEEN ? AND ?`) +
+    await one(`SELECT SUM(p.amount_paise) s FROM labour_payments p JOIN labour_groups g ON g.id=p.group_id WHERE p.deleted_at IS NULL AND g.deleted_at IS NULL AND p.payment_date BETWEEN ? AND ?`) +
+    await one(`SELECT SUM(p.amount_paise) s FROM transport_payments p JOIN transport_trips t ON t.id=p.trip_id WHERE p.deleted_at IS NULL AND t.deleted_at IS NULL AND p.payment_date BETWEEN ? AND ?`) +
+    await one(`SELECT SUM(p.amount_paise) s FROM utility_payments p JOIN utility_bills b ON b.id=p.bill_id WHERE p.deleted_at IS NULL AND b.deleted_at IS NULL AND p.payment_date BETWEEN ? AND ?`) +
     await one(`SELECT SUM(amount_paise) s FROM expenses WHERE deleted_at IS NULL AND expense_date BETWEEN ? AND ?`) +
     await one(`SELECT SUM(amount_paise) s FROM maintenance_jobs WHERE deleted_at IS NULL AND paid_on BETWEEN ? AND ?`);
   const purchasedPaise = (await listPurchases(db, { range: { from, to }, today, archived: 'all' })).reduce((a, x) => a + Number(x.grand_total_paise), 0);

@@ -31,7 +31,7 @@ export function OwnerMonth() {
         <>
           <Row style={{ gap: spacing.md }}>
             <View style={{ flex: 1 }}><Text style={{ color: colors.muted, ...typo.caption }}>Sales (before GST)</Text><Money paise={o.salesPaise} bold size={18} /></View>
-            <View style={{ flex: 1 }}><Text style={{ color: colors.muted, ...typo.caption }}>Costs</Text><Money paise={o.totalCostPaise} bold size={18} /></View>
+            <View style={{ flex: 1 }}><Text style={{ color: colors.muted, ...typo.caption }}>Costs (incurred)</Text><Money paise={o.totalCostPaise} bold size={18} /></View>
             <View style={{ flex: 1 }}>
               <Text style={{ color: colors.muted, ...typo.caption }}>{o.profitPaise >= 0 ? 'Profit' : 'Loss'}</Text>
               <Money paise={Math.abs(o.profitPaise)} bold size={18} color={o.profitPaise >= 0 ? colors.green : colors.red} />
@@ -53,9 +53,10 @@ export function OwnerMonth() {
           <View style={{ height: 1, backgroundColor: colors.border }} />
           <Row style={{ justifyContent: 'space-between' }}>
             <View><Text style={{ color: colors.muted, ...typo.caption }}>Received</Text><Money paise={o.receivedPaise} bold /></View>
-            <View><Text style={{ color: colors.muted, ...typo.caption }}>Paid out</Text><Money paise={o.paidOutPaise} bold /></View>
+            <View><Text style={{ color: colors.muted, ...typo.caption }}>Paid out (cash)</Text><Money paise={o.paidOutPaise} bold /></View>
             <View style={{ alignItems: 'flex-end' }}><Text style={{ color: colors.muted, ...typo.caption }}>Net cash</Text><Money paise={Math.abs(o.netCashPaise)} bold color={o.netCashPaise >= 0 ? colors.green : colors.red} /></View>
           </Row>
+          <Text style={{ color: colors.muted, ...typo.caption }}>Profit counts a cost when it is incurred (month to date for this month). Cash counts payments on the day they are made, so it is not the same as profit.</Text>
 
           <Row style={{ gap: spacing.sm }}>
             <Pressable onPress={() => router.push('/payments')} accessibilityRole="button" accessibilityLabel="Money to collect" style={({ pressed }) => ({ flex: 1, backgroundColor: colors.blueBg, borderRadius: radius.md, padding: spacing.md, opacity: pressed ? 0.85 : 1 })}>
