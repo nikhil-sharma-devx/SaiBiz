@@ -183,7 +183,7 @@ export const listProducts = async (db: Db, search = '', activeOnly = false): Pro
 export async function listPayments(db: Db, from?: string, to?: string): Promise<(Plain & { invoice_number: string; buyer_name: string })[]> {
   const rows = await db.all<Row>(
     `SELECT p.*, i.invoice_number, i.buyer_name FROM invoice_payments p JOIN invoices i ON i.id = p.invoice_id
-      WHERE p.deleted_at IS NULL ${from ? 'AND p.payment_date >= ?' : ''} ${to ? 'AND p.payment_date <= ?' : ''} ORDER BY p.payment_date DESC, p.created_at DESC`,
+      WHERE p.deleted_at IS NULL AND i.deleted_at IS NULL AND i.status = 'issued' ${from ? 'AND p.payment_date >= ?' : ''} ${to ? 'AND p.payment_date <= ?' : ''} ORDER BY p.payment_date DESC, p.created_at DESC`,
     [from, to].filter(Boolean) as string[]);
   return rows.map((r) => ({ ...decodeRow('invoice_payments', r), invoice_number: r.invoice_number as string, buyer_name: r.buyer_name as string }));
 }
@@ -265,7 +265,7 @@ export const productSalesReport = async (db: Db, r: ReportRange) =>
 export const paymentMethodReport = async (db: Db, r: ReportRange) =>
   (await db.all<Row>(
     `SELECT p.method method, COUNT(*) cnt, SUM(p.amount_paise) total FROM invoice_payments p JOIN invoices i ON i.id=p.invoice_id
-      WHERE p.deleted_at IS NULL AND i.status='issued' AND p.payment_date >= ? AND p.payment_date <= ? GROUP BY p.method ORDER BY total DESC`, [r.from, r.to]))
+      WHERE p.deleted_at IS NULL AND i.deleted_at IS NULL AND i.status='issued' AND p.payment_date >= ? AND p.payment_date <= ? GROUP BY p.method ORDER BY total DESC`, [r.from, r.to]))
     .map((x) => ({ method: x.method as string, count: Number(x.cnt), total: Number(x.total) }));
 
 // ------------------------------------------------------------------ expenses & inventory
@@ -299,21 +299,21 @@ export async function stockLevels(db: Db) {
 
 export interface StockMovementRow {
   id: string; product_id: string; product_name: string; uom: string; movement_type: string; quantity_milli: number;
-  movement_date: string; notes: string | null; invoice_id: string | null; purchase_id: string | null;
+  movement_date: string; notes: string | null; invoice_id: string | null; purchase_id: string | null; source_key: string | null;
 }
 
 /** Day-wise stock log, newest first. */
 export async function listStockMovements(db: Db, from?: string, to?: string): Promise<StockMovementRow[]> {
   const args = [from, to].filter(Boolean) as string[];
   const rows = await db.all<Row>(
-    `SELECT m.id, m.product_id, p.name AS product_name, p.uom, m.movement_type, m.quantity_milli, m.movement_date, m.notes, m.invoice_id, m.purchase_id
+    `SELECT m.id, m.product_id, p.name AS product_name, p.uom, m.movement_type, m.quantity_milli, m.movement_date, m.notes, m.invoice_id, m.purchase_id, m.source_key
        FROM stock_movements m JOIN products p ON p.id = m.product_id
       WHERE m.deleted_at IS NULL ${from ? 'AND m.movement_date >= ?' : ''} ${to ? 'AND m.movement_date <= ?' : ''}
       ORDER BY m.movement_date DESC, m.created_at DESC`, args);
   return rows.map((r) => ({
     id: r.id as string, product_id: r.product_id as string, product_name: r.product_name as string, uom: r.uom as string,
     movement_type: r.movement_type as string, quantity_milli: Number(r.quantity_milli), movement_date: r.movement_date as string,
-    notes: (r.notes as string) ?? null, invoice_id: (r.invoice_id as string) ?? null, purchase_id: (r.purchase_id as string) ?? null,
+    notes: (r.notes as string) ?? null, invoice_id: (r.invoice_id as string) ?? null, purchase_id: (r.purchase_id as string) ?? null, source_key: (r.source_key as string) ?? null,
   }));
 }
 
@@ -323,7 +323,7 @@ export async function globalSearch(db: Db, term: string) {
   if (t.length < 2) return { invoices: [] as InvoiceListRow[], customers: [] as CustomerRow[], payments: [] as Plain[] };
   const like = `%${t}%`;
   const payments: Plain[] = (await db.all<Row>(
-    `SELECT p.*, i.invoice_number, i.buyer_name FROM invoice_payments p JOIN invoices i ON i.id=p.invoice_id WHERE p.deleted_at IS NULL AND (p.reference LIKE ? OR p.notes LIKE ?) LIMIT 20`, [like, like]))
+    `SELECT p.*, i.invoice_number, i.buyer_name FROM invoice_payments p JOIN invoices i ON i.id=p.invoice_id WHERE p.deleted_at IS NULL AND i.deleted_at IS NULL AND i.status='issued' AND (p.reference LIKE ? OR p.notes LIKE ?) LIMIT 20`, [like, like]))
     .map((x) => ({ ...decodeRow('invoice_payments', x), invoice_number: x.invoice_number, buyer_name: x.buyer_name }));
   return { invoices: (await listInvoices(db, { search: t })).slice(0, 30), customers: (await listCustomers(db, t)).slice(0, 20), payments };
 }

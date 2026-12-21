@@ -16,7 +16,7 @@ import { formatINR, milliToDecimal } from '@/domain/money';
 
 const RANGE: Record<Period, { days: number; label: string }> = { day: { days: 13, label: 'Daily' }, week: { days: 83, label: 'Weekly' }, month: { days: 364, label: 'Monthly' } };
 const fmtQty = (v: number) => (v >= 1_000_000 ? `${(v / 1_000_000).toFixed(v % 1_000_000 ? 1 : 0)}k` : `${Math.round(v / 1000)}`);
-const fmtRs = (v: number) => (v >= 10_000_000 ? `₹${Math.round(v / 100_000) / 10}k` : `₹${Math.round(v / 100)}`);
+const fmtRs = (v: number) => (v >= 10_000_000 ? `₹${Math.round(v / 10_000) / 10}k` : `₹${Math.round(v / 100)}`);
 
 export default function LabourHub() {
   const router = useRouter();

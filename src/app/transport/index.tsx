@@ -22,6 +22,7 @@ export default function TransportHub() {
   if (!data) return <Screen><Loading /></Screen>;
   const { sum, vehicles, trips } = data;
   return (
+    <>
     <Screen>
       <Stack.Screen options={{ title: 'Transport' }} />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
@@ -72,7 +73,8 @@ export default function TransportHub() {
         ))}
       </SectionCard>
       <View style={{ height: 90 }} />
-      <Fab label="Add trip" icon="truck-plus-outline" onPress={() => router.push('/transport/trip-form')} />
     </Screen>
+    <Fab label="Add trip" icon="truck-plus-outline" onPress={() => router.push('/transport/trip-form')} />
+    </>
   );
 }

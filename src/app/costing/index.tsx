@@ -28,6 +28,7 @@ export default function BrickCostingScreen() {
   const toggle = (k: CostKey) => setInclude((cur) => (cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k]));
 
   return (
+    <>
     <Screen>
       <Stack.Screen options={{ title: 'Brick costing' }} />
       <SegmentRow horizontal value={key} onChange={setKey} options={RANGE_OPTIONS} />
@@ -114,7 +115,8 @@ export default function BrickCostingScreen() {
         );
       })()}
       <View style={{ height: 90 }} />
-      <Fab label="Log day" icon="plus" onPress={() => router.push('/costing/day')} />
     </Screen>
+    <Fab label="Log day" icon="plus" onPress={() => router.push('/costing/day')} />
+    </>
   );
 }

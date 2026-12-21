@@ -128,7 +128,7 @@ export async function brickCosting(db: Db, from: string, to: string): Promise<Br
     labour: labOf('production'),
     loading: labOf('loading') + labOf('unloading'),
     electricity: el.costInRangePaise,
-    freight: await sum(`SELECT SUM(freight_paise) s FROM transport_trips WHERE deleted_at IS NULL AND direction='outward' AND trip_date BETWEEN ? AND ?`),
+    freight: await sum(`SELECT SUM(freight_paise) s FROM transport_trips WHERE deleted_at IS NULL AND trip_date BETWEEN ? AND ?`),
     maintenance: await sum(`SELECT SUM(amount_paise) s FROM maintenance_jobs WHERE deleted_at IS NULL AND job_date BETWEEN ? AND ?`),
     other: (await sum(`SELECT SUM(amount_paise) s FROM expenses WHERE deleted_at IS NULL AND expense_date BETWEEN ? AND ?`)) + Math.max(0, allBills.costInRangePaise - el.costInRangePaise),
   };

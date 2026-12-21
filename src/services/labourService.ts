@@ -64,7 +64,7 @@ export async function saveMember(env: StoreEnv, v: MemberInput, id?: string): Pr
   if (v.joinedDate && !isoDate.test(v.joinedDate)) throw new LabourError('Joining date is invalid');
   return env.db.transaction(async () => {
     const m = await saveRow(env, 'labour_members', {
-      id, name: v.name.trim(), phone: nz(v.phone), joined_date: nz(v.joinedDate), notes: nz(v.notes), is_active: true,
+      id, name: v.name.trim(), phone: nz(v.phone), joined_date: nz(v.joinedDate), notes: nz(v.notes), ...(id ? {} : { is_active: true }),
     }, { inTx: true });
     if (!id && v.groupId) {
       await requireGroup(env, v.groupId);

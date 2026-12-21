@@ -110,4 +110,17 @@ export async function restoreStockMovement(env: StoreEnv, id: string): Promise<t
   return true;
 }
 
-export const EXPENSE_CATEGORIES = ['Raw materials', 'Transportation', 'Electricity', 'Labour', 'Machinery maintenance', 'Factory expenses', 'Other expenses'];
+/**
+ * Everything the plant spends is recorded in exactly one place, so no cost is counted twice:
+ * materials in the daily record and purchases, labour in Labour, electricity and water in Bills, freight in Transport and repairs in Maintenance.
+ * Expenses are for what has no screen of its own.
+ */
+export const EXPENSE_CATEGORIES = ['Factory expenses', 'Rent and office', 'Other expenses'];
+/** Costs that used to be expense categories and now have their own screen. Old entries stay, but new ones cannot be added there. */
+export const MOVED_EXPENSE_CATEGORIES: Record<string, string> = {
+  'Raw materials': 'the daily record (materials used) or Purchases',
+  Transportation: 'Transport',
+  Electricity: 'Bills',
+  Labour: 'Labour',
+  'Machinery maintenance': 'Maintenance',
+};
