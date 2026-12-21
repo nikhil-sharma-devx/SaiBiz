@@ -1,15 +1,16 @@
 import React, { useState } from 'react';
 import { FlatList, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import {Button, Searchbar, Text } from 'react-native-paper';
-import { Card, Chip, EmptyState, Money, Row, Fab } from '@/ui/components';
-import { colors, spacing } from '@/ui/theme';
+import { Searchbar, Text } from 'react-native-paper';
+import { Card, Chip, EmptyState, Money, Row, Fab, Button, useRefreshControl } from '@/ui/components';
+import { colors, spacing, typo } from '@/ui/theme';
 import { useDbQuery } from '@/ui/hooks';
 import { listProducts } from '@/repos/queries';
 import { INITIAL_PRODUCTS } from '@/config/defaultCompany';
 import { bpToPercent } from '@/domain/money';
 
 export default function Products() {
+  const refreshControl = useRefreshControl();
   const router = useRouter();
   const [search, setSearch] = useState('');
   const { data, loading } = useDbQuery((db) => listProducts(db, search), [search]);
@@ -19,6 +20,7 @@ export default function Products() {
         <Searchbar placeholder="Search products" value={search} onChangeText={setSearch} style={{ backgroundColor: colors.card }} />
       </View>
       <FlatList
+        refreshControl={refreshControl}
         data={data ?? []}
         keyExtractor={(p) => p.id as string}
         contentContainerStyle={{ padding: spacing.md, paddingTop: 0, paddingBottom: 180, gap: 8 }}
@@ -35,10 +37,10 @@ export default function Products() {
         renderItem={({ item: p }) => (
           <Card onPress={() => router.push(`/product/form?id=${p.id as string}`)} style={{ padding: spacing.md, opacity: p.is_active ? 1 : 0.55 }}>
             <Row style={{ justifyContent: 'space-between' }}>
-              <Text style={{ fontWeight: '700', fontSize: 15, flex: 1 }}>{p.name as string}</Text>
+              <Text style={{ ...typo.body, fontWeight: '700', flex: 1 }}>{p.name as string}</Text>
               <Money paise={p.default_rate_paise as number} bold />
             </Row>
-            <Text style={{ color: colors.muted, fontSize: 12 }}>HSN {(p.hsn as string) || '—'} · per {p.uom as string}</Text>
+            <Text style={{ color: colors.muted, ...typo.caption }}>HSN {(p.hsn as string) || '—'} · per {p.uom as string}</Text>
             <Row style={{ marginTop: 6, flexWrap: 'wrap' }}>
               <Chip label={p.tax_category === 'taxable' ? `GST ${bpToPercent(p.gst_rate_bp as number)}%` : p.tax_category === 'exempt' ? 'Exempt' : 'Zero rated'} tone="blue" />
               {!p.is_active ? <Chip label="Inactive" tone="gray" /> : null}

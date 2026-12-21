@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import { Button, Switch, Text, TextInput } from 'react-native-paper';
-import { Loading, Row, Screen, SectionCard } from '@/ui/components';
+import { Switch, Text, TextInput } from 'react-native-paper';
+import { Loading, Row, Screen, SectionCard, Button } from '@/ui/components';
 import { DateField } from '@/ui/DateField';
 import { todayIso, useAction, useDbQuery } from '@/ui/hooks';
 import { useSession } from '@/state/session';
@@ -9,6 +9,7 @@ import { saveGroup } from '@/services/labourService';
 import { getOpsSettings, type OpsSettings } from '@/services/opsSettings';
 import { getGroup, type GroupRow } from '@/repos/labourQueries';
 import { paiseToDecimal } from '@/domain/money';
+import { typo } from '@/ui/theme';
 
 export default function GroupForm() {
   const { id } = useLocalSearchParams<{ id?: string }>();
@@ -45,7 +46,7 @@ function GroupEditor({ id, group: g, ops }: { id?: string; group: GroupRow | nul
           <TextInput mode="outlined" label="Default rate ₹ per unit *" value={f.rate} onChangeText={set('rate')} keyboardType="decimal-pad" style={{ flex: 1.4 }} />
           <TextInput mode="outlined" label="Unit *" value={f.unit} onChangeText={set('unit')} style={{ flex: 1 }} />
         </Row>
-        <Text style={{ fontSize: 12 }}>Each production entry saves the rate used at that time, so changing this later never changes past amounts.</Text>
+        <Text style={{ ...typo.caption }}>Each production entry saves the rate used at that time, so changing this later never changes past amounts.</Text>
       </SectionCard>
       <SectionCard title="Status & notes">
         <Row style={{ justifyContent: 'space-between' }}><Text>Active</Text><Switch value={f.active} onValueChange={(v) => setF({ ...f, active: v })} /></Row>

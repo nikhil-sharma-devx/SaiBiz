@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
 import { Stack } from 'expo-router';
-import { Switch, Text, TextInput, Button } from 'react-native-paper';
-import { Loading, Row, Screen, SectionCard } from '@/ui/components';
-import { colors } from '@/ui/theme';
+import { Switch, Text, TextInput } from 'react-native-paper';
+import { Loading, Row, Screen, SectionCard, Button } from '@/ui/components';
+import { colors, typo } from '@/ui/theme';
 import { useAction, useDbQuery } from '@/ui/hooks';
 import { notify } from '@/ui/notify';
 import { useSession } from '@/state/session';
@@ -46,20 +46,20 @@ function SettingsForm({ data }: { data: OpsSettings }) {
           <TextInput mode="outlined" dense label="Default rate ₹ per unit" value={rate} onChangeText={setRate} keyboardType="decimal-pad" style={{ flex: 1.4 }} />
           <TextInput mode="outlined" dense label="Default unit" value={unit} onChangeText={setUnit} style={{ flex: 1 }} />
         </Row>
-        <Text style={{ color: colors.muted, fontSize: 12 }}>Used when you create a new labour group. Each group keeps its own rate.</Text>
+        <Text style={{ color: colors.muted, ...typo.caption }}>Used when you create a new labour group. Each group keeps its own rate.</Text>
       </SectionCard>
       {(['Labour', 'Inventory'] as const).map((g) => (
         <SectionCard key={g} title={g}>
           {FLAGS.filter((f) => f.group === g).map((f) => (
             <Row key={f.key} style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
-              <Text style={{ flex: 1 }}><Text style={{ fontWeight: '700' }}>{f.title}</Text>{'\n'}<Text style={{ color: colors.muted, fontSize: 12 }}>{f.hint}</Text></Text>
+              <Text style={{ flex: 1 }}><Text style={{ fontWeight: '700' }}>{f.title}</Text>{'\n'}<Text style={{ color: colors.muted, ...typo.caption }}>{f.hint}</Text></Text>
               <Switch value={data[f.key]} onValueChange={(v) => void flip(f.key, v)} />
             </Row>
           ))}
           {g === 'Inventory' ? (
             <>
               <TextInput mode="outlined" dense label="Low-stock level (alert at or below)" value={low} onChangeText={setLow} keyboardType="decimal-pad" />
-              <Text style={{ color: colors.muted, fontSize: 12 }}>Changing a link never alters past invoices, production or stock records; it only applies from now on.</Text>
+              <Text style={{ color: colors.muted, ...typo.caption }}>Changing a link never alters past invoices, production or stock records; it only applies from now on.</Text>
             </>
           ) : null}
         </SectionCard>

@@ -1,15 +1,15 @@
 import React, { useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import { Button, Text } from 'react-native-paper';
-import { Card, Chip, EmptyState, KeyValue, Loading, Money, Row, Screen, SectionCard, SegmentRow } from '@/ui/components';
+import { Text } from 'react-native-paper';
+import { Card, Chip, EmptyState, KeyValue, Loading, Money, Row, Screen, SectionCard, SegmentRow, Button } from '@/ui/components';
 import { DateField } from '@/ui/DateField';
 import { ExportBar } from '@/ui/ExportBar';
 import { LabourPaymentDialog, ProductionDialog } from '@/ui/labourDialogs';
-import { colors, spacing } from '@/ui/theme';
-import { confirm, dmy, todayIso, useAction, useDbQuery } from '@/ui/hooks';
+import { colors, spacing, typo } from '@/ui/theme';
+import { dmy, todayIso, useDbQuery, useUndoable } from '@/ui/hooks';
 import { useSession } from '@/state/session';
-import { voidLabourPayment, voidProduction } from '@/services/labourService';
+import { voidLabourPayment, voidProduction, restoreProduction, restoreLabourPayment } from '@/services/labourService';
 import { getOpsSettings } from '@/services/opsSettings';
 import { getGroup, groupLedger, listGroups, listProduction, membersOfGroupOn } from '@/repos/labourQueries';
 import { buildOpsReport } from '@/repos/opsReports';
@@ -24,7 +24,7 @@ export default function GroupDetail() {
   const router = useRouter();
   const env = useSession((s) => s.env)!;
   const companyId = useSession((s) => s.companyId)!;
-  const run = useAction();
+  const undoable = useUndoable();
   const today = todayIso();
   const [type, setType] = useState<Type>('all');
   const [from, setFrom] = useState('');
@@ -47,8 +47,11 @@ export default function GroupDetail() {
 
   const remove = async (row: { kind: string; id: string }) => {
     const prod = row.kind === 'production';
-    if (!(await confirm(prod ? 'Remove this production entry?' : 'Void this payment?', 'The balance is recalculated without it.', 'Remove', true))) return;
-    await run(() => (prod ? voidProduction(env, row.id) : voidLabourPayment(env, row.id)));
+    await undoable(
+      () => (prod ? voidProduction(env, row.id) : voidLabourPayment(env, row.id)),
+      () => (prod ? restoreProduction(env, row.id) : restoreLabourPayment(env, row.id)),
+      prod ? 'Production entry removed' : 'Payment voided',
+    );
   };
 
   return (
@@ -61,17 +64,17 @@ export default function GroupDetail() {
 
       <Card style={{ marginBottom: spacing.md, gap: 4 }}>
         <Row style={{ justifyContent: 'space-between' }}>
-          <Text variant="titleMedium" style={{ fontWeight: '800', flex: 1 }}>{group.name}</Text>
+          <Text variant="titleMedium" style={{ fontWeight: '700', flex: 1 }}>{group.name}</Text>
           {t.status === 'pending' ? <Chip label="Payment pending" tone="orange" /> : t.status === 'advance' ? <Chip label="Advance payment" tone="blue" /> : <Chip label="Settled" tone="green" />}
         </Row>
-        <Text style={{ color: colors.muted, fontSize: 12 }}>{[group.contactPerson, group.phone, group.workCategory, `₹${(group.defaultRatePaise / 100).toFixed(2)} per ${group.unit}`, group.isActive ? null : 'Inactive'].filter(Boolean).join(' · ')}</Text>
+        <Text style={{ color: colors.muted, ...typo.caption }}>{[group.contactPerson, group.phone, group.workCategory, `₹${(group.defaultRatePaise / 100).toFixed(2)} per ${group.unit}`, group.isActive ? null : 'Inactive'].filter(Boolean).join(' · ')}</Text>
         <KeyValue k="Total production value" v={formatINR(t.earnedPaise)} />
         <KeyValue k="Total payments" v={<Money paise={t.paidPaise} color={colors.green} />} />
         <KeyValue k="Payment pending" v={<Money paise={t.pendingPaise} color={t.pendingPaise ? colors.orange : colors.text} />} />
         <KeyValue k="Advance (carried forward)" v={<Money paise={t.advancePaise} color={t.advancePaise ? colors.accent : colors.text} />} />
         <KeyValue k="Current balance" v={<Money paise={t.balancePaise} bold />} bold />
         <KeyValue k="Last payment" v={t.lastPaymentDate ? dmy(t.lastPaymentDate) : '—'} />
-        <Text style={{ color: colors.muted, fontSize: 11 }}>Balance = earned − paid. Below zero means an advance; it is used up by future production.</Text>
+        <Text style={{ color: colors.muted, ...typo.caption }}>Balance = earned − paid. Below zero means an advance; it is used up by future production.</Text>
         <Button compact onPress={() => router.push(`/labour/group-form?id=${id}`)} style={{ alignSelf: 'flex-start' }}>Edit group</Button>
       </Card>
 
@@ -89,9 +92,9 @@ export default function GroupDetail() {
                 {r.balancePaise < 0 ? `−${formatINR(-r.balancePaise)} advance` : r.balancePaise === 0 ? 'Settled' : `${formatINR(r.balancePaise)} pending`}
               </Text>
             </Row>
-            <Text style={{ fontSize: 12 }}>{r.description}</Text>
+            <Text style={{ ...typo.caption }}>{r.description}</Text>
             <Row style={{ justifyContent: 'space-between' }}>
-              <Text style={{ color: colors.muted, fontSize: 12 }}>{r.kind === 'production' ? `Earned ${formatINR(r.earnedPaise)}` : `Paid ${formatINR(r.paidPaise)}`}</Text>
+              <Text style={{ color: colors.muted, ...typo.caption }}>{r.kind === 'production' ? `Earned ${formatINR(r.earnedPaise)}` : `Paid ${formatINR(r.paidPaise)}`}</Text>
               <Row>
                 {r.kind === 'production' && entryById.get(r.id) ? <Button compact onPress={() => { setEditId(r.id); setDlg('production'); }}>Edit</Button> : null}
                 <Button compact textColor={colors.red} onPress={() => void remove(r)}>Remove</Button>

@@ -2,48 +2,69 @@ import React from 'react';
 import { View } from 'react-native';
 import { useRouter, type Href } from 'expo-router';
 import { Text } from 'react-native-paper';
-import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { Card, Reveal, Screen } from '@/ui/components';
-import { colors, spacing } from '@/ui/theme';
+import * as Application from 'expo-application';
+import { Card, Screen } from '@/ui/components';
+import { Group, IconBadge, ListRow, SectionHeader } from '@/ui/kit';
+import { colors, spacing, type } from '@/ui/theme';
 import { useSession } from '@/state/session';
 
-type Item = { title: string; icon: keyof typeof MaterialCommunityIcons.glyphMap; href: Href };
-const ITEMS: Item[] = [
-  { title: 'Purchases', icon: 'cart-arrow-down', href: '/purchases' },
-  { title: 'Suppliers', icon: 'truck-outline', href: '/suppliers' },
-  { title: 'Payables', icon: 'cash-minus', href: '/payables' },
-  { title: 'GST summary', icon: 'percent-outline', href: '/gst' },
-  { title: 'Payments', icon: 'cash-multiple', href: '/payments' },
-  { title: 'Customer ledger', icon: 'book-account-outline', href: '/ledger' },
-  { title: 'Reports', icon: 'chart-box-outline', href: '/reports' },
-  { title: 'Export Center', icon: 'export-variant', href: '/export' },
-  { title: 'Expenses', icon: 'receipt-text-outline', href: '/expenses' },
-  { title: 'Inventory', icon: 'warehouse', href: '/inventory' },
-  { title: 'Labour & production', icon: 'account-hard-hat', href: '/labour' },
-  { title: 'Business profile', icon: 'domain', href: '/profile' },
-  { title: 'Invoice numbering', icon: 'numeric', href: '/numbering' },
-  { title: 'Sync & backup', icon: 'cloud-sync-outline', href: '/sync' },
-  { title: 'Account & settings', icon: 'account-cog-outline', href: '/settings' },
+type Icon = React.ComponentProps<typeof ListRow>['icon'];
+type Item = { title: string; subtitle: string; icon: Icon; href: Href };
+type Section = { title: string; items: Item[] };
+
+/** Grouped by intent, most used first. */
+const SECTIONS: Section[] = [
+  { title: 'Money', items: [
+    { title: 'Payments', subtitle: 'Money received from customers', icon: 'cash-multiple', href: '/payments' },
+    { title: 'Customer ledger', subtitle: 'Balance and history per customer', icon: 'book-account-outline', href: '/ledger' },
+    { title: 'Purchases', subtitle: 'Supplier bills you have entered', icon: 'cart-arrow-down', href: '/purchases' },
+    { title: 'Payables', subtitle: 'What you owe suppliers', icon: 'cash-minus', href: '/payables' },
+    { title: 'Suppliers', subtitle: 'Your supplier list', icon: 'truck-outline', href: '/suppliers' },
+    { title: 'Expenses', subtitle: 'Day-to-day business costs', icon: 'receipt-text-outline', href: '/expenses' },
+  ] },
+  { title: 'Operations', items: [
+    { title: 'Inventory', subtitle: 'Day-wise stock of bricks and materials', icon: 'warehouse', href: '/inventory' },
+    { title: 'Labour & production', subtitle: 'Per-brick ledger and wages', icon: 'account-hard-hat', href: '/labour' },
+  ] },
+  { title: 'Reports & data', items: [
+    { title: 'GST summary', subtitle: 'Tax collected, paid and payable', icon: 'percent-outline', href: '/gst' },
+    { title: 'Reports', subtitle: 'Sales and purchase reports', icon: 'chart-box-outline', href: '/reports' },
+    { title: 'Export Center', subtitle: 'PDF and Excel, share on WhatsApp', icon: 'export-variant', href: '/export' },
+  ] },
+  { title: 'Business', items: [
+    { title: 'Business profile', subtitle: 'Name, GSTIN, bank details, logo', icon: 'domain', href: '/profile' },
+    { title: 'Invoice numbering', subtitle: 'Prefix, starting number, yearly restart', icon: 'numeric', href: '/numbering' },
+  ] },
+  { title: 'Account', items: [
+    { title: 'Sync & backup', subtitle: 'Cloud backup status and conflicts', icon: 'cloud-sync-outline', href: '/sync' },
+    { title: 'Account & settings', subtitle: 'Signed-in account, sign out', icon: 'account-cog-outline', href: '/settings' },
+  ] },
 ];
 
 export default function More() {
   const router = useRouter();
   const email = useSession((s) => s.email);
+  const name = useSession((s) => s.name);
   return (
     <Screen tab>
-      <Text style={{ color: colors.muted, marginBottom: spacing.md }} numberOfLines={1}>{email}</Text>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-        {ITEMS.map((i, n) => (
-          <Reveal key={i.title} index={Math.floor(n / 2)} style={{ flexBasis: '47%', flexGrow: 1 }}>
-            <Card onPress={() => router.push(i.href)} style={{ padding: spacing.md, gap: 10, minHeight: 104 }}>
-              <View style={{ width: 42, height: 42, borderRadius: 14, backgroundColor: colors.blueBg, alignItems: 'center', justifyContent: 'center' }}>
-                <MaterialCommunityIcons name={i.icon} size={23} color={colors.accentDark} />
-              </View>
-              <Text style={{ fontWeight: '800', fontSize: 14 }} numberOfLines={2}>{i.title}</Text>
-            </Card>
-          </Reveal>
-        ))}
-      </View>
+      <Card style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
+        <IconBadge icon="account-outline" size={48} />
+        <View style={{ flex: 1 }}>
+          <Text style={[type.headline, { color: colors.text }]} numberOfLines={1}>{name ?? 'Your account'}</Text>
+          {email ? <Text style={[type.caption, { color: colors.muted }]} numberOfLines={1}>{email}</Text> : null}
+        </View>
+      </Card>
+      {SECTIONS.map((sec) => (
+        <View key={sec.title} style={{ marginTop: spacing.lg }}>
+          <SectionHeader title={sec.title} />
+          <Group>
+            {sec.items.map((i) => <ListRow key={i.title} icon={i.icon} title={i.title} subtitle={i.subtitle} onPress={() => router.push(i.href)} />)}
+          </Group>
+        </View>
+      ))}
+      <Text style={[type.caption, { color: colors.subtle, textAlign: 'center', marginTop: spacing.xxl }]}>
+        Shree Sai Fly Ash Industries · v{Application.nativeApplicationVersion ?? '1.0.0'}
+      </Text>
     </Screen>
   );
 }

@@ -1,13 +1,13 @@
 import React, { useState } from 'react';
 import { Stack, useRouter } from 'expo-router';
-import { Button, Dialog, Portal, Text, TextInput } from 'react-native-paper';
-import { Card, Chip, EmptyState, Loading, Row, Screen, SegmentRow } from '@/ui/components';
+import { Dialog, Portal, Text, TextInput } from 'react-native-paper';
+import { Card, Chip, EmptyState, Loading, Row, Screen, SegmentRow, Button } from '@/ui/components';
 import { DateField } from '@/ui/DateField';
 import { PickerModal } from '@/ui/PickerModal';
-import { colors, spacing } from '@/ui/theme';
-import { confirm, dmy, todayIso, useAction, useDbQuery } from '@/ui/hooks';
+import { colors, spacing, typo } from '@/ui/theme';
+import { dmy, todayIso, useAction, useDbQuery, useUndoable } from '@/ui/hooks';
 import { useSession } from '@/state/session';
-import { addStockMovement, voidStockMovement, MANUAL_STOCK_TYPES, STOCK_TYPE_LABEL, type ManualStockType } from '@/services/masterData';
+import { addStockMovement, voidStockMovement, MANUAL_STOCK_TYPES, STOCK_TYPE_LABEL, type ManualStockType, restoreStockMovement } from '@/services/masterData';
 import { getOpsSettings } from '@/services/opsSettings';
 import { ReportTableView } from '@/ui/ReportTableView';
 import { buildOpsReport } from '@/repos/opsReports';
@@ -24,6 +24,7 @@ export default function Inventory() {
   const router = useRouter();
   const env = useSession((s) => s.env)!;
   const run = useAction();
+  const undoable = useUndoable();
   const [dayPreset, setDayPreset] = useState<RangePreset>('this_month');
   const [dayProduct, setDayProduct] = useState('');
   const { data } = useDbQuery(async (db) => {
@@ -51,7 +52,7 @@ export default function Inventory() {
     if (ok) { setDlg(null); setQty(''); setNotes(''); }
   };
   const undo = async (id: string) => {
-    if (await confirm('Remove this stock entry?', 'The stock level is recalculated without it.', 'Remove', true)) await run(() => voidStockMovement(env, id));
+    await undoable(() => voidStockMovement(env, id), () => restoreStockMovement(env, id), 'Stock entry removed');
   };
 
   // Group the log by day (already sorted newest first).
@@ -73,12 +74,12 @@ export default function Inventory() {
         ) : data.stock.map((s) => (
           <Card key={s.id} style={{ marginBottom: spacing.sm }}>
             <Row style={{ justifyContent: 'space-between' }}>
-              <Text style={{ fontWeight: '700', fontSize: 15, flex: 1 }}>{s.name}</Text>
+              <Text style={{ ...typo.body, fontWeight: '700', flex: 1 }}>{s.name}</Text>
               {data.ops.lowStockMilli > 0 && s.remainingMilli <= data.ops.lowStockMilli ? <Chip label="Low stock" tone="red" /> : null}
               <Text style={{ fontWeight: '700', color: s.remainingMilli < 0 ? colors.red : colors.green }}>{milliToDecimal(s.remainingMilli) || '0'} {s.uom}</Text>
             </Row>
-            <Text style={{ color: colors.muted, fontSize: 12 }}>Made {milliToDecimal(s.producedMilli) || 0} · Sold {milliToDecimal(s.soldMilli) || 0} · Adjusted {milliToDecimal(s.adjustedMilli) || 0}</Text>
-            {s.remainingMilli < 0 ? <Text style={{ color: colors.red, fontSize: 12 }}>Stock is negative: add production or an adjustment.</Text> : null}
+            <Text style={{ color: colors.muted, ...typo.caption }}>Made {milliToDecimal(s.producedMilli) || 0} · Sold {milliToDecimal(s.soldMilli) || 0} · Adjusted {milliToDecimal(s.adjustedMilli) || 0}</Text>
+            {s.remainingMilli < 0 ? <Text style={{ color: colors.red, ...typo.caption }}>Stock is negative: add production or an adjustment.</Text> : null}
             <Button mode="outlined" compact style={{ alignSelf: 'flex-start', marginTop: 8 }} onPress={() => open(s.id, s.name, s.uom)}>Add production / adjust</Button>
           </Card>
         ))
@@ -92,12 +93,12 @@ export default function Inventory() {
         <Card><EmptyState title="No stock entries yet" hint="Production you add and invoices you issue will appear here, day by day." /></Card>
       ) : days.map((d) => (
         <Card key={d.date} style={{ marginBottom: spacing.sm }}>
-          <Text style={{ fontWeight: '800', color: colors.navy, marginBottom: 4 }}>{dmy(d.date)}</Text>
+          <Text style={{ fontWeight: '700', color: colors.navy, marginBottom: 4 }}>{dmy(d.date)}</Text>
           {d.rows.map((m) => (
             <Row key={m.id} style={{ justifyContent: 'space-between', paddingVertical: 4, borderTopWidth: 1, borderTopColor: colors.border }}>
               <Text style={{ flex: 1 }}>
                 <Text style={{ fontWeight: '600' }}>{m.product_name}</Text>
-                {'\n'}<Text style={{ color: colors.muted, fontSize: 12 }}>{STOCK_TYPE_LABEL[m.movement_type] ?? m.movement_type}{m.notes ? ` · ${m.notes}` : ''}</Text>
+                {'\n'}<Text style={{ color: colors.muted, ...typo.caption }}>{STOCK_TYPE_LABEL[m.movement_type] ?? m.movement_type}{m.notes ? ` · ${m.notes}` : ''}</Text>
               </Text>
               <Chip label={`${m.quantity_milli > 0 ? '+' : ''}${milliToDecimal(m.quantity_milli) || '0'} ${m.uom}`} tone={m.quantity_milli < 0 ? 'red' : 'green'} />
               {MANUAL.includes(m.movement_type) ? <Button compact textColor={colors.red} onPress={() => void undo(m.id)}>Remove</Button> : m.invoice_id ? <Button compact onPress={() => router.push(`/invoice/${m.invoice_id}`)}>Open</Button> : null}

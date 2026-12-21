@@ -1,21 +1,21 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, View } from 'react-native';
+import { View } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import { Button, Checkbox, Dialog, Portal, Switch, Text, TextInput } from 'react-native-paper';
+import { Checkbox, Dialog, Portal, Switch, Text, TextInput } from 'react-native-paper';
 import { Controller, useFieldArray, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Card, Chip, FormText, KeyValue, Loading, Money, Row, Screen, SectionCard, SegmentRow } from '@/ui/components';
+import { Card, Chip, FormText, KeyValue, Loading, Money, Row, Screen, SectionCard, SegmentRow, Button } from '@/ui/components';
 import { DateField } from '@/ui/DateField';
 import { InfoTip } from '@/ui/InfoTip';
 import { PickerModal } from '@/ui/PickerModal';
 import { CustomerFormFields, emptyCustomer } from '@/ui/CustomerFormFields';
-import { colors, spacing } from '@/ui/theme';
-import { confirm, todayIso, useAction, useDbQuery } from '@/ui/hooks';
+import { colors, radius, spacing, typo } from '@/ui/theme';
+import { confirm, todayIso, useAction, useDbQuery, useDiscardGuard, useUndoable } from '@/ui/hooks';
 import { useSession } from '@/state/session';
 import { usePreview } from '@/state/preview';
 import { customerSchema, invoiceFormSchema, type CustomerForm, type InvoiceFormValues, type ItemForm } from '@/validation/schemas';
 import { formToInput, fullToForm, liveCalc, previewFull } from '@/services/invoiceForm';
-import { deleteDraft, getInvoiceFull, issueInvoice, saveDraft } from '@/services/invoiceService';
+import { deleteDraft, getInvoiceFull, issueInvoice, saveDraft, restoreDraft } from '@/services/invoiceService';
 import { getNumberingState, type NumberingState } from '@/services/numbering';
 import { saveCustomer } from '@/services/masterData';
 import { listCustomers, listProducts, stockLevels } from '@/repos/queries';
@@ -23,6 +23,7 @@ import { getOpsSettings } from '@/services/opsSettings';
 import { getRow } from '@/db/rowStore';
 import { bpToPercent, formatINR, milliToDecimal, paiseToDecimal } from '@/domain/money';
 import { buildInvoiceBody, wrapDocument } from '@/export/invoiceHtml';
+import { toast, toastError } from '@/ui/toast';
 
 let rowSeq = 0;
 const newKey = () => `new-${Date.now()}-${rowSeq++}`;
@@ -33,6 +34,7 @@ export default function InvoiceEditor() {
   const env = useSession((s) => s.env)!;
   const companyId = useSession((s) => s.companyId)!;
   const run = useAction();
+  const undoable = useUndoable();
   const setPreview = usePreview((p) => p.set);
 
   const { data: refs } = useDbQuery(async (db) => ({
@@ -45,7 +47,7 @@ export default function InvoiceEditor() {
 
   const blankItem = (uom = 'Pcs', gst = ''): ItemForm => ({ key: newKey(), productId: null, name: '', description: '', hsn: '', uom, quantity: '', rate: '', tax_category: 'taxable', gst_rate: gst, cgst_rate: '', sgst_rate: '' });
 
-  const { control, handleSubmit, reset, setValue, getValues } = useForm<InvoiceFormValues>({
+  const { control, handleSubmit, reset, setValue, getValues, formState: { isDirty } } = useForm<InvoiceFormValues>({
     resolver: zodResolver(invoiceFormSchema),
     defaultValues: { customerId: customerId ?? null, buyerName: '', buyerAddress: '', buyerIdType: 'none', buyerIdNumber: '', buyerState: '', buyerStateCode: '', buyerPhone: '', buyerEmail: '', buyerPinCode: '',
       invoiceDate: todayIso(), dueDate: '', paymentType: 'cash', challanNo: '', ewayBillNo: '', reverseCharge: false, supplyMode: 'auto', syncInventory: true, items: [], discount: '', otherCharges: '', otherChargesLabel: '', notes: '' },
@@ -102,7 +104,7 @@ export default function InvoiceEditor() {
   const typedNo = manualMode || noEdited ? noText.trim() : '';
 
   const companyState = String(refs?.company?.state_code ?? '08');
-  const items = (w.items ?? []) as ItemForm[];
+  const items = useMemo(() => (w.items ?? []) as ItemForm[], [w.items]);
   const calc = useMemo(
     () => liveCalc(items, w.discount ?? '', w.otherCharges ?? '', companyState, w.buyerStateCode ?? '', w.buyerIdType === 'gstin' ? w.buyerIdNumber ?? '' : '', w.supplyMode ?? 'auto'),
     [items, w.discount, w.otherCharges, w.buyerStateCode, w.buyerIdType, w.buyerIdNumber, w.supplyMode, companyState],
@@ -141,23 +143,22 @@ export default function InvoiceEditor() {
     return (await saveCustomer(env, parsed.data)).id as string;
   };
 
+  const allowLeave = useDiscardGuard(isDirty);
   const onDraft = async () => {
     const v = getValues();
-    if (!v.buyerName?.trim()) { Alert.alert('Buyer name needed', 'Enter at least the buyer name to save a draft.'); return; }
+    if (!v.buyerName?.trim()) { toast('Enter at least the buyer name to save a draft.', { tone: 'error' }); return; }
     setBusy(true);
     try {
       const cid = await maybeSaveBuyer(v);
       const kept = { ...v, customerId: cid, items: v.items.filter((it) => it.name.trim() || it.quantity.trim()) };
       const savedId = await run(() => saveDraft(env, formToInput(kept as InvoiceFormValues, companyId, id)));
-      if (savedId) { router.back(); }
-    } catch (e) { Alert.alert('Could not save draft', (e as Error).message); } finally { setBusy(false); }
+      if (savedId) { allowLeave(); router.back(); }
+    } catch (e) { toastError('Could not save draft', (e as Error).message); } finally { setBusy(false); }
   };
 
   const onDelete = async () => {
     if (!id) return;
-    if (!(await confirm('Delete this draft?', 'The draft is removed. It has no invoice number yet, so nothing is lost from your numbering.', 'Delete', true))) return;
-    const ok = await run(() => deleteDraft(env, id));
-    if (ok) router.back();
+    if (await undoable(() => deleteDraft(env, id), () => restoreDraft(env, id), 'Draft deleted')) { allowLeave(); router.back(); }
   };
 
   const onPreview = handleSubmit(async (v) => {
@@ -165,7 +166,7 @@ export default function InvoiceEditor() {
     const full = previewFull(formToInput(v, companyId, id), co, shownNo || suggested || 'PREVIEW');
     setPreview(wrapDocument([buildInvoiceBody(full, 'original', { logoData: co.logo_data as string, signatureData: co.signature_data as string })]), 'Invoice preview');
     router.push('/preview');
-  }, () => Alert.alert('Fix the highlighted fields first', 'The preview needs a complete invoice.'));
+  }, () => toast('Fix the highlighted fields first. The preview needs a complete invoice.', { tone: 'error' }));
 
   const onIssue = handleSubmit(async (v) => {
     const ok = await confirm('Issue this invoice?', `${v.buyerName}\nTotal ${formatINR(calc.totals.grandTotalPaise)}\n\nOnce issued the invoice number is fixed and the invoice is locked. Corrections need a cancellation.`, 'Issue invoice');
@@ -174,9 +175,9 @@ export default function InvoiceEditor() {
     try {
       const cid = await maybeSaveBuyer(v);
       const issuedId = await run(() => issueInvoice(env, { ...formToInput({ ...v, customerId: cid }, companyId, id), invoiceNumber: typedNo }));
-      if (issuedId) router.replace(`/invoice/${issuedId}`);
-    } catch (e) { Alert.alert('Could not issue invoice', (e as Error).message); } finally { setBusy(false); }
-  }, () => Alert.alert('Please fix the highlighted fields', 'Some required details are missing or invalid.'));
+      if (issuedId) { allowLeave(); router.replace(`/invoice/${issuedId}`); }
+    } catch (e) { toastError('Could not issue invoice', (e as Error).message); } finally { setBusy(false); }
+  }, () => toast('Please fix the highlighted fields. Some required details are missing or invalid.', { tone: 'error' }));
 
   if (!ready || !refs?.company) return <Screen><Loading /></Screen>;
   const forced = (w.supplyMode ?? 'auto') !== 'auto';
@@ -200,7 +201,7 @@ export default function InvoiceEditor() {
 
       <SectionCard title="Buyer" right={<Button compact onPress={() => setCustPicker(true)}>Select saved</Button>}>
         <FormText control={control} name="buyerName" label="Customer / Buyer name *" autoCapitalize="words" onChangeExtra={() => w.customerId && setValue('customerId', null)} />
-        <Text style={{ color: colors.muted, fontSize: 12 }}>Buyer identification (not required for every buyer)</Text>
+        <Text style={{ color: colors.muted, ...typo.caption }}>Buyer identification (not required for every buyer)</Text>
         <Controller control={control} name="buyerIdType" render={({ field }) => (
           <SegmentRow value={field.value} onChange={field.onChange} options={[{ value: 'none', label: 'No ID' }, { value: 'gstin', label: 'GSTIN' }, { value: 'aadhaar', label: 'Aadhaar' }]} />
         )} />
@@ -229,13 +230,13 @@ export default function InvoiceEditor() {
           ) : (
             <Text variant="headlineSmall" style={{ color: colors.navy, fontWeight: '700' }}>{shownNo || '…'}</Text>
           )}
-          <Text style={{ color: colors.muted, fontSize: 12 }}>
+          <Text style={{ color: colors.muted, ...typo.caption }}>
             {manualMode ? 'Type the number for this invoice. It must not be used by another invoice.' : noEdited ? 'Custom number. It must not be used by another invoice; later invoices continue after the highest number.' : 'Automatically suggested from your last issued invoice. You can change it before issuing.'}
           </Text>
           {noEdited && !manualMode ? <Button compact onPress={() => { setNoEdited(false); setNoEditing(false); setNoText(''); }} style={{ alignSelf: 'flex-start' }}>Use suggested ({suggested})</Button> : null}
         </View>
         <Controller control={control} name="invoiceDate" render={({ field, fieldState }) => <DateField label="Invoice date *" value={field.value} onChange={field.onChange} error={fieldState.error?.message} />} />
-        <Text style={{ color: colors.muted, fontSize: 12 }}>GST type · {supplyLabel}</Text>
+        <Text style={{ color: colors.muted, ...typo.caption }}>GST type · {supplyLabel}</Text>
         <Controller control={control} name="supplyMode" render={({ field }) => (
           <SegmentRow value={field.value ?? 'auto'} onChange={field.onChange} options={[{ value: 'auto', label: 'Auto (by state)' }, { value: 'intra', label: 'CGST + SGST' }, { value: 'inter', label: 'IGST' }]} />
         )} />
@@ -257,7 +258,7 @@ export default function InvoiceEditor() {
           <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
             <Text style={{ flex: 1 }}>
               <Text style={{ fontWeight: '700' }}>Sync with inventory</Text>{'\n'}
-              <Text style={{ color: colors.muted, fontSize: 12 }}>{field.value ?? true ? 'When issued, the quantities are taken out of stock (stock-tracked products only).' : 'Stock stays as it is. The bill is issued without changing inventory.'}</Text>
+              <Text style={{ color: colors.muted, ...typo.caption }}>{field.value ?? true ? 'When issued, the quantities are taken out of stock (stock-tracked products only).' : 'Stock stays as it is. The bill is issued without changing inventory.'}</Text>
             </Text>
             <Switch value={field.value ?? true} onValueChange={field.onChange} />
           </Row>
@@ -275,7 +276,7 @@ export default function InvoiceEditor() {
               <Row>
                 <Button compact onPress={() => setProdPickerFor(idx)}>Catalogue</Button>
                 <Button compact onPress={() => it && insert(idx + 1, { ...it, key: newKey(), productId: it.productId })}>Duplicate</Button>
-                <Button compact textColor={colors.red} onPress={() => (fields.length > 1 ? remove(idx) : Alert.alert('At least one item is needed'))}>Delete</Button>
+                <Button compact textColor={colors.red} onPress={() => (fields.length > 1 ? remove(idx) : toast('At least one item is needed.', { tone: 'info' }))}>Delete</Button>
               </Row>
             </Row>
             <View style={{ gap: 4 }}>
@@ -299,12 +300,12 @@ export default function InvoiceEditor() {
                     <View style={{ flex: 1 }}><FormText control={control} name={`items.${idx}.cgst_rate`} label="CGST % (optional)" keyboardType="decimal-pad" /></View>
                     <View style={{ flex: 1 }}><FormText control={control} name={`items.${idx}.sgst_rate`} label="SGST % (optional)" keyboardType="decimal-pad" /></View>
                   </Row>
-                  <Text style={{ color: colors.muted, fontSize: 12 }}>Leave blank for an equal split of the GST %. Fill one and the other takes the rest; fill both to set them yourself.</Text>
+                  <Text style={{ color: colors.muted, ...typo.caption }}>Leave blank for an equal split of the GST %. Fill one and the other takes the rest; fill both to set them yourself.</Text>
                 </>
               ) : null}
             </View>
             {line ? (
-              <View style={{ marginTop: 8, backgroundColor: colors.bg, borderRadius: 8, padding: 8 }}>
+              <View style={{ marginTop: 8, backgroundColor: colors.bg, borderRadius: radius.sm, padding: spacing.sm }}>
                 <KeyValue k="Taxable amount" v={formatINR(line.taxablePaise)} />
                 {calc.supply === 'intra'
                   ? <><KeyValue k={`CGST @ ${bpToPercent(line.cgstBp)}%`} v={formatINR(line.cgstPaise)} /><KeyValue k={`SGST @ ${bpToPercent(line.sgstBp)}%`} v={formatINR(line.sgstPaise)} /></>
@@ -327,7 +328,7 @@ export default function InvoiceEditor() {
 
       <SectionCard title="Summary">
         <Chip label={supplyLabel} tone="blue" />
-        {calc.warnings.map((m) => <Text key={m} style={{ color: colors.orange, fontSize: 12 }}>{m}</Text>)}
+        {calc.warnings.map((m) => <Text key={m} style={{ color: colors.orange, ...typo.caption }}>{m}</Text>)}
         <KeyValue k="Total quantity" v={milliToDecimal(calc.totals.totalQuantityMilli) || '0'} />
         <KeyValue k="Total taxable amount" v={formatINR(calc.totals.taxablePaise)} />
         {calc.totals.discountPaise > 0 ? <KeyValue k="Discount (already deducted)" v={`− ${formatINR(calc.totals.discountPaise)}`} /> : null}

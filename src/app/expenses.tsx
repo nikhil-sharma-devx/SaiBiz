@@ -1,17 +1,17 @@
 import React, { useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { Stack } from 'expo-router';
-import {Button, Dialog, Portal, Text } from 'react-native-paper';
+import { Dialog, Portal, Text } from 'react-native-paper';
 import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Card, EmptyState, FormText, KeyValue, Money, Row, Screen, SectionCard, SegmentRow, Fab } from '@/ui/components';
+import { Card, EmptyState, FormText, KeyValue, Money, Row, Screen, SectionCard, SegmentRow, Fab, Button } from '@/ui/components';
 import { DateField } from '@/ui/DateField';
 import { ExportBar } from '@/ui/ExportBar';
-import { colors, spacing } from '@/ui/theme';
-import { confirm, dmy, todayIso, useAction, useDbQuery } from '@/ui/hooks';
+import { colors, spacing, typo } from '@/ui/theme';
+import { dmy, todayIso, useAction, useDbQuery, useUndoable } from '@/ui/hooks';
 import { useSession } from '@/state/session';
 import { expenseSchema, type ExpenseForm } from '@/validation/schemas';
-import { EXPENSE_CATEGORIES, deleteExpense, saveExpense } from '@/services/masterData';
+import { EXPENSE_CATEGORIES, deleteExpense, saveExpense, restoreExpense } from '@/services/masterData';
 import { expenseByCategory, listExpenses } from '@/repos/queries';
 import { PRESET_LABELS, resolveRange, type RangePreset } from '@/export/dateRanges';
 import { generateReportPdf, generateTableXlsx } from '@/export/actions';
@@ -26,6 +26,7 @@ export default function Expenses() {
   const env = useSession((s) => s.env)!;
   const companyId = useSession((s) => s.companyId)!;
   const run = useAction();
+  const undoable = useUndoable();
   const [preset, setPreset] = useState<RangePreset>('this_month');
   const range = useMemo(() => resolveRange(preset, todayIso()), [preset]);
   const [editing, setEditing] = useState<{ id?: string } | null>(null);
@@ -55,12 +56,12 @@ export default function Expenses() {
         <Card style={{ marginVertical: spacing.md }}>
           <KeyValue k="Total expenses recorded" v={<Money paise={total} bold />} />
           {(data?.cats ?? []).map((c) => <KeyValue key={c.category} k={`${c.category} (${c.count})`} v={formatINR(c.total)} />)}
-          <Text style={{ color: colors.muted, fontSize: 12, marginTop: 6 }}>Sales and expenses are shown separately. Sales minus these entries is not audited profit.</Text>
+          <Text style={{ color: colors.muted, ...typo.caption, marginTop: 6 }}>Sales and expenses are shown separately. Sales minus these entries is not audited profit.</Text>
         </Card>
         {(data?.list ?? []).length === 0 ? <EmptyState title="No expenses in this period" action="Add expense" onAction={() => open()} /> : (data?.list ?? []).map((e) => (
           <Card key={e.id as string} onPress={() => open(e)} style={{ padding: spacing.md, marginBottom: 8 }}>
             <Row style={{ justifyContent: 'space-between' }}><Text style={{ fontWeight: '700' }}>{e.category as string}</Text><Money paise={e.amount_paise as number} bold /></Row>
-            <Text style={{ color: colors.muted, fontSize: 12 }}>{dmy(e.expense_date as string)} · {[e.vendor, e.payment_method, e.description].filter(Boolean).join(' · ')}</Text>
+            <Text style={{ color: colors.muted, ...typo.caption }}>{dmy(e.expense_date as string)} · {[e.vendor, e.payment_method, e.description].filter(Boolean).join(' · ')}</Text>
           </Card>
         ))}
         {(data?.list ?? []).length > 0 ? (
@@ -72,7 +73,7 @@ export default function Expenses() {
                 formats: { 0: 'date', 6: 'money' } }], name)} />
           </SectionCard>
         ) : null}
-        <Text style={{ color: colors.muted, fontSize: 12, marginTop: 8 }}>Attachments (bill photos) are not implemented yet.</Text>
+        <Text style={{ color: colors.muted, ...typo.caption, marginTop: 8 }}>Attachments (bill photos) are not implemented yet.</Text>
       </Screen>
       <Fab label="Expense" onPress={() => open()} />
       <Portal>
@@ -90,7 +91,7 @@ export default function Expenses() {
             </View>
           </Dialog.ScrollArea>
           <Dialog.Actions>
-            {editing?.id ? <Button textColor={colors.red} onPress={async () => { if (await confirm('Delete expense?', 'It will be removed from reports.', 'Delete', true)) { await run(() => deleteExpense(env, editing.id!)); setEditing(null); } }}>Delete</Button> : null}
+            {editing?.id ? <Button textColor={colors.red} onPress={async () => { const eid = editing.id!; if (await undoable(() => deleteExpense(env, eid), () => restoreExpense(env, eid), 'Expense deleted')) setEditing(null); }}>Delete</Button> : null}
             <Button onPress={() => setEditing(null)}>Cancel</Button><Button mode="contained" onPress={() => void submit()}>Save</Button>
           </Dialog.Actions>
         </Dialog>

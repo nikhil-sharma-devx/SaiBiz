@@ -4,7 +4,7 @@ import { Stack, useRouter } from 'expo-router';
 import { Text } from 'react-native-paper';
 import { Card, EmptyState, KeyValue, Money, Row, Screen, SectionCard } from '@/ui/components';
 import { ExportBar } from '@/ui/ExportBar';
-import { colors, spacing } from '@/ui/theme';
+import { colors, spacing, typo } from '@/ui/theme';
 import { dmy, todayIso, useDbQuery } from '@/ui/hooks';
 import { useSession } from '@/state/session';
 import { listPurchases, payablesSummary, supplierBalances } from '@/repos/purchaseQueries';
@@ -35,7 +35,7 @@ export default function Payables() {
             <Row key={String(b.id)} style={{ paddingVertical: 4 }}>
               <View style={{ flex: 1 }}>
                 <Text onPress={() => router.push({ pathname: '/purchase/[id]', params: { id: String(b.id) } })} style={{ fontWeight: '600' }}>{String(b.supplier_name)} · {String(b.supplier_invoice_no ?? '')}</Text>
-                <Text style={{ fontSize: 12, color: b.payment_status === 'overdue' ? colors.red : colors.muted }}>{b.due_date ? `${b.payment_status === 'overdue' ? 'Overdue since' : 'Due'} ${dmy(b.due_date as string)}` : 'No due date'}</Text>
+                <Text style={{ ...typo.caption, color: b.payment_status === 'overdue' ? colors.red : colors.muted }}>{b.due_date ? `${b.payment_status === 'overdue' ? 'Overdue since' : 'Due'} ${dmy(b.due_date as string)}` : 'No due date'}</Text>
               </View>
               <Text style={{ fontWeight: '700' }}>{formatINR(b.outstanding_paise)}</Text>
             </Row>

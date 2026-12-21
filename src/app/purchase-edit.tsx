@@ -1,12 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import { Button, HelperText, Text, TextInput } from 'react-native-paper';
-import { Card, KeyValue, Money, Row, Screen, SectionCard, SegmentRow } from '@/ui/components';
+import { HelperText, Text, TextInput } from 'react-native-paper';
+import { Card, KeyValue, Money, Row, Screen, SectionCard, SegmentRow, Button } from '@/ui/components';
 import { DateField } from '@/ui/DateField';
 import { InfoTip } from '@/ui/InfoTip';
 import { PickerModal } from '@/ui/PickerModal';
-import { colors, spacing } from '@/ui/theme';
+import { colors, spacing, typo } from '@/ui/theme';
 import { confirm, todayIso, useAction, useDbQuery } from '@/ui/hooks';
 import { useSession } from '@/state/session';
 import { getRow, type Plain } from '@/db/rowStore';
@@ -98,11 +98,11 @@ export default function PurchaseEdit() {
           <HelperText type="info" visible>This supplier cannot charge GST that you can claim. Any tax shown on the bill is not eligible ITC.</HelperText>
         ) : null}
         <Row><View style={{ flex: 1 }}><TextInput mode="outlined" dense label="Supplier's invoice number *" value={billNo} onChangeText={setBillNo} autoCapitalize="characters" /></View><InfoTip topic="supplierInvoiceNo" /></Row>
-        <Text style={{ color: colors.muted, fontSize: 12 }}>Type it exactly as printed on the supplier&apos;s bill.</Text>
+        <Text style={{ color: colors.muted, ...typo.caption }}>Type it exactly as printed on the supplier&apos;s bill.</Text>
         <DateField label="Purchase / bill date" value={date} onChange={setDate} />
         <DateField label="Payment due date" value={due} onChange={setDue} optional />
         {supplier && !supplier.state_code ? <HelperText type="info" visible>This supplier has no state saved, so tax is split as CGST + SGST. Add their state to get IGST for other-state bills.</HelperText> : null}
-        {preview.supply ? <Text style={{ color: colors.muted, fontSize: 12 }}>Tax type: {preview.supply === 'inter' ? 'IGST (other state)' : 'CGST + SGST (same state)'}</Text> : null}
+        {preview.supply ? <Text style={{ color: colors.muted, ...typo.caption }}>Tax type: {preview.supply === 'inter' ? 'IGST (other state)' : 'CGST + SGST (same state)'}</Text> : null}
       </SectionCard>
 
       <Text variant="titleSmall" style={{ color: colors.navy, marginBottom: 6 }}>Items</Text>
@@ -128,11 +128,11 @@ export default function PurchaseEdit() {
               <View style={{ flex: 1 }}><TextInput mode="outlined" dense label="Discount (₹)" value={l.discount} onChangeText={(v) => set(l.key, { discount: v })} keyboardType="decimal-pad" /></View>
               <InfoTip topic="purchaseDiscount" />
             </Row>
-            <Text style={{ fontSize: 12, color: colors.muted }}>GST rate %</Text>
+            <Text style={{ ...typo.caption, color: colors.muted }}>GST rate %</Text>
             <SegmentRow value={l.gst} onChange={(v) => set(l.key, { gst: v })} options={GST_CHOICES.map((g) => ({ value: g, label: `${g}%` }))} />
             {l.gst !== '0' ? (
               <>
-                <Row><Text style={{ fontSize: 12, color: colors.muted, flex: 1 }}>Input tax credit on this item</Text><InfoTip topic="itcStatus" /></Row>
+                <Row><Text style={{ ...typo.caption, color: colors.muted, flex: 1 }}>Input tax credit on this item</Text><InfoTip topic="itcStatus" /></Row>
                 <SegmentRow value={l.itc} onChange={(v) => set(l.key, { itc: v })} options={ITC_OPTIONS} />
               </>
             ) : null}
@@ -160,7 +160,7 @@ export default function PurchaseEdit() {
             {totals.otherChargesPaise > 0 ? <KeyValue k="Other charges" v={formatINR(totals.otherChargesPaise)} /> : null}
             {totals.roundOffPaise !== 0 ? <KeyValue k="Round off" v={formatINR(totals.roundOffPaise)} /> : null}
             <KeyValue k="Bill total" v={<Money paise={totals.grandTotalPaise} bold />} bold />
-            {totals.totalTaxPaise > 0 ? <Text style={{ color: colors.orange, fontSize: 12, marginTop: 8 }}>Recording purchase GST does not automatically make it claimable. Verify eligibility and supplier invoice details with your accountant.</Text> : null}
+            {totals.totalTaxPaise > 0 ? <Text style={{ color: colors.orange, ...typo.caption, marginTop: 8 }}>Recording purchase GST does not automatically make it claimable. Verify eligibility and supplier invoice details with your accountant.</Text> : null}
           </>
         ) : <Text style={{ color: colors.muted }}>Add an item to see the totals.</Text>}
       </Card>

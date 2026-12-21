@@ -4,7 +4,7 @@ import { Text } from 'react-native-paper';
 import { Card, KeyValue, Money, Screen, SectionCard, SegmentRow } from '@/ui/components';
 import { ExportBar } from '@/ui/ExportBar';
 import { InfoTip } from '@/ui/InfoTip';
-import { colors, spacing } from '@/ui/theme';
+import { colors, spacing, typo } from '@/ui/theme';
 import { dmy, todayIso, useDbQuery } from '@/ui/hooks';
 import { useSession } from '@/state/session';
 import { gstPosition } from '@/repos/purchaseQueries';
@@ -33,9 +33,9 @@ export default function Gst() {
   return (
     <Screen>
       <Stack.Screen options={{ title: 'GST summary' }} />
-      <Card style={{ backgroundColor: '#fff7e6', marginBottom: spacing.md }}>
+      <Card style={{ backgroundColor: colors.orangeBg, marginBottom: spacing.md }}>
         <Text style={{ fontWeight: '700', color: colors.orange }}>Indicative GST Summary – Verify before filing</Text>
-        <Text style={{ fontSize: 12, color: colors.muted }}>{GST_DISCLAIMER}</Text>
+        <Text style={{ ...typo.caption, color: colors.muted }}>{GST_DISCLAIMER}</Text>
       </Card>
       <SegmentRow value={preset} onChange={setPreset} options={PRESETS.map((p) => ({ value: p, label: PRESET_LABELS[p] }))} />
       <Text style={{ color: colors.muted, marginVertical: spacing.sm }}>{dmy(range.from)} to {dmy(range.to)}</Text>
@@ -44,7 +44,7 @@ export default function Gst() {
           <Card style={{ marginBottom: spacing.md }}>
             <Text style={{ color: colors.muted }}>{g.netPositionPaise >= 0 ? 'Indicative GST payable' : 'Indicative excess input credit'}</Text>
             <Money paise={Math.abs(g.netPositionPaise)} bold size={26} color={g.netPositionPaise >= 0 ? colors.red : colors.green} />
-            <Text style={{ fontSize: 12, color: colors.muted, marginTop: 4 }}>Output tax {formatINR(g.output.totalPaise)} minus eligible ITC {formatINR(g.eligibleItcNetPaise)}. Only ITC marked Eligible is counted.</Text>
+            <Text style={{ ...typo.caption, color: colors.muted, marginTop: 4 }}>Output tax {formatINR(g.output.totalPaise)} minus eligible ITC {formatINR(g.eligibleItcNetPaise)}. Only ITC marked Eligible is counted.</Text>
           </Card>
           {heads(`Output tax on sales (${g.output.invoiceCount} invoices)`, g.output)}
           {heads('Input tax – Eligible ITC', g.input.eligible, colors.green)}
@@ -54,7 +54,7 @@ export default function Gst() {
             <KeyValue k="Credit notes (tax)" v={formatINR(g.returns.taxPaise)} />
             <KeyValue k="Eligible ITC to reverse" v={formatINR(g.returns.itcReversalPaise)} />
           </SectionCard>
-          <Text style={{ fontSize: 12, color: colors.muted, marginBottom: spacing.md }}>
+          <Text style={{ ...typo.caption, color: colors.muted, marginBottom: spacing.md }}>
             Expenses are not counted as input tax. Pending items stay out of the net figure until you classify them. Recording purchase GST does not automatically make it claimable. Verify with your accountant.
           </Text>
           <SectionCard title="Export">

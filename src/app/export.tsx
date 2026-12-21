@@ -5,7 +5,7 @@ import { Checkbox, Text, TextInput } from 'react-native-paper';
 import { Card, KeyValue, Loading, Money, Row, Screen, SectionCard, SegmentRow, StatusChip } from '@/ui/components';
 import { DateField } from '@/ui/DateField';
 import { ExportBar } from '@/ui/ExportBar';
-import { colors, spacing } from '@/ui/theme';
+import { colors, spacing, typo } from '@/ui/theme';
 import { dmy, todayIso, useDbQuery } from '@/ui/hooks';
 import { useSession } from '@/state/session';
 import { PRESET_LABELS, resolveRange, type RangePreset } from '@/export/dateRanges';
@@ -77,7 +77,7 @@ export default function ExportCenter() {
             {(all ?? []).slice().reverse().map((f) => (
               <Pressable key={f.invoice.id as string} onPress={() => toggle(f.invoice.id as string)} style={{ flexDirection: 'row', alignItems: 'center', minHeight: 48 }} accessibilityRole="checkbox" accessibilityState={{ checked: picked.has(f.invoice.id as string) }}>
                 <Checkbox status={picked.has(f.invoice.id as string) ? 'checked' : 'unchecked'} />
-                <View style={{ flex: 1 }}><Text style={{ fontWeight: '600' }}>{String(f.invoice.invoice_number)}</Text><Text style={{ color: colors.muted, fontSize: 12 }}>{String(f.invoice.buyer_name)} · {dmy(f.invoice.invoice_date as string)}</Text></View>
+                <View style={{ flex: 1 }}><Text style={{ fontWeight: '600' }}>{String(f.invoice.invoice_number)}</Text><Text style={{ color: colors.muted, ...typo.caption }}>{String(f.invoice.buyer_name)} · {dmy(f.invoice.invoice_date as string)}</Text></View>
                 <Money paise={f.invoice.grand_total_paise as number} />
               </Pressable>
             ))}
@@ -108,7 +108,7 @@ export default function ExportCenter() {
       </SectionCard>
 
       <SectionCard title="3 · Generate & share">
-        <Text style={{ color: colors.muted, fontSize: 12 }}>PDF: each invoice starts on a new page, ascending invoice number, copies kept together.</Text>
+        <Text style={{ color: colors.muted, ...typo.caption }}>PDF: each invoice starts on a new page, ascending invoice number, copies kept together.</Text>
         <SegmentRow value={copies} onChange={setCopies} options={[{ value: 'original', label: 'Original' }, { value: 'duplicate', label: 'Duplicate' }, { value: 'both', label: 'Both copies' }]} />
         <ExportBar
           disabled={empty}
@@ -117,7 +117,7 @@ export default function ExportCenter() {
           makeXlsx={() => generateInvoiceXlsx(env.db, list ?? [], name)}
         />
       </SectionCard>
-      <Card style={{ marginTop: spacing.sm }}><Text style={{ color: colors.muted, fontSize: 12 }}>Excel contains 5 sheets: Invoice Summary, Invoice Items, Customer Details, GST Summary, Payment Details.</Text></Card>
+      <Card style={{ marginTop: spacing.sm }}><Text style={{ color: colors.muted, ...typo.caption }}>Excel contains 5 sheets: Invoice Summary, Invoice Items, Customer Details, GST Summary, Payment Details.</Text></Card>
     </Screen>
   );
 }

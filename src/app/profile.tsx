@@ -1,14 +1,15 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, Image, View } from 'react-native';
+import { Image, View } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
-import { Button, Switch, Text } from 'react-native-paper';
-import { Controller, useForm } from 'react-hook-form';
+import { Text } from 'react-native-paper';
+import { Controller, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { FormText, Loading, Row, Screen, SectionCard, SegmentRow } from '@/ui/components';
-import { colors, spacing } from '@/ui/theme';
-import { useAction } from '@/ui/hooks';
+import { Card, FormText, Loading, Row, Screen, SectionCard, SegmentRow, Button } from '@/ui/components';
+import { Group, IconBadge, ListRow, SwitchRow } from '@/ui/kit';
+import { colors, spacing, typo } from '@/ui/theme';
+import { useAction, useDiscardGuard } from '@/ui/hooks';
 import { notify } from '@/ui/notify';
 import { useSession } from '@/state/session';
 import { usePreview } from '@/state/preview';
@@ -18,6 +19,7 @@ import { getRow, type Plain } from '@/db/rowStore';
 import { bpToPercent } from '@/domain/money';
 import { previewFull } from '@/services/invoiceForm';
 import { buildInvoiceBody, wrapDocument } from '@/export/invoiceHtml';
+import { toast, toastError } from '@/ui/toast';
 
 const s = (x: unknown) => (x == null ? '' : String(x));
 const toForm = (c: Plain): CompanyForm => ({
@@ -30,12 +32,12 @@ const toForm = (c: Plain): CompanyForm => ({
 
 async function pickImage(maxWidth: number): Promise<string | null> {
   const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-  if (!perm.granted) { Alert.alert('Permission needed', 'Allow photo access to choose an image.'); return null; }
+  if (!perm.granted) { toastError('Photo access needed', 'Allow photo access in your phone settings to choose an image'); return null; }
   const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1 });
   if (r.canceled || !r.assets[0]) return null;
   const out = await manipulateAsync(r.assets[0].uri, [{ resize: { width: maxWidth } }], { base64: true, format: SaveFormat.PNG, compress: 0.9 });
   if (!out.base64) return null;
-  if (out.base64.length > 600_000) { Alert.alert('Image too large', 'Choose a simpler/smaller image.'); return null; }
+  if (out.base64.length > 600_000) { toastError('Image too large', 'Choose a simpler or smaller image'); return null; }
   return `data:image/png;base64,${out.base64}`;
 }
 
@@ -48,17 +50,18 @@ export default function Profile() {
   const [company, setCompany] = useState<Plain | null>(null);
   const [logo, setLogo] = useState<string | null>(null);
   const [sign, setSign] = useState<string | null>(null);
-  const { control, handleSubmit, reset, getValues } = useForm<CompanyForm>({ resolver: zodResolver(companySchema) });
+  const { control, handleSubmit, reset, getValues, formState: { isDirty } } = useForm<CompanyForm>({ resolver: zodResolver(companySchema) });
+  useDiscardGuard(isDirty);
+  const bizName = useWatch({ control, name: 'name' });
 
   useEffect(() => {
     getRow(env.db, 'companies', companyId).then((c) => { if (c) { setCompany(c); setLogo((c.logo_data as string) ?? null); setSign((c.signature_data as string) ?? null); reset(toForm(c)); } });
   }, [env, companyId, reset]);
 
-
   const save = handleSubmit(async (v) => {
     const ok = await run(() => saveCompany(env, companyId, v, { logo_data: logo, signature_data: sign }));
-    if (ok) notify('Business profile saved. New invoices will use it; issued invoices keep their original details.');
-  }, () => Alert.alert('Please fix the highlighted fields'));
+    if (ok) { reset(getValues()); notify('Business profile saved. New invoices use it; issued invoices keep their original details.'); }
+  }, () => toast('Please fix the highlighted fields.', { tone: 'error' }));
 
   const preview = () => {
     const v = getValues();
@@ -74,9 +77,15 @@ export default function Profile() {
 
   if (!company) return <Screen><Loading /></Screen>;
   return (
-    <Screen footer={<Row><Button mode="outlined" style={{ flex: 1 }} onPress={preview}>Preview invoice</Button><Button mode="contained" style={{ flex: 1 }} onPress={() => void save()}>Save profile</Button></Row>}>
+    <Screen footer={<Row><Button mode="outlined" style={{ flex: 1 }} contentStyle={{ height: 52 }} onPress={preview}>Preview invoice</Button><Button mode="contained" style={{ flex: 1 }} contentStyle={{ height: 52 }} onPress={() => void save()}>Save profile</Button></Row>}>
       <Stack.Screen options={{ title: 'Business profile' }} />
-      <Text style={{ color: colors.muted, marginBottom: spacing.md }}>Everything here is yours to edit. New invoices use the latest profile; invoices already issued keep the details they were issued with.</Text>
+      <Card style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginBottom: spacing.md }}>
+        <IconBadge icon="domain" size={48} />
+        <View style={{ flex: 1 }}>
+          <Text style={[typo.headline, { color: colors.text }]} numberOfLines={1}>{bizName || 'Your business'}</Text>
+          <Text style={[typo.caption, { color: colors.muted }]}>New invoices use the latest profile; issued invoices keep their original details.</Text>
+        </View>
+      </Card>
 
       <SectionCard title="Logo & signature">
         <Row style={{ alignItems: 'flex-start' }}>
@@ -125,8 +134,8 @@ export default function Profile() {
       </SectionCard>
 
       <SectionCard title="Invoice settings" collapsible>
-        <Button mode="outlined" icon="numeric" onPress={() => router.push('/numbering')}>Invoice numbering (prefix, start number, manual)</Button>
-        <Text style={{ color: colors.muted, fontSize: 12 }}>Default payment type</Text>
+        <Group><ListRow icon="numeric" title="Invoice numbering" subtitle="Prefix, starting number, manual or automatic" onPress={() => router.push('/numbering')} /></Group>
+        <Text style={{ color: colors.muted, ...typo.caption }}>Default payment type</Text>
         <Controller control={control} name="default_payment_type" render={({ field }) => <SegmentRow value={field.value} onChange={field.onChange} options={[{ value: 'cash', label: 'Cash' }, { value: 'credit', label: 'Credit' }]} />} />
         <FormText control={control} name="default_uom" label="Default unit (UOM)" />
         <FormText control={control} name="default_gst_rate" label="Default GST % for new items (optional)" keyboardType="decimal-pad" />
@@ -134,7 +143,7 @@ export default function Profile() {
         <FormText control={control} name="payment_instructions" label="Payment instructions" multiline />
         <FormText control={control} name="invoice_footer" label="Invoice footer" multiline />
         <Controller control={control} name="inventory_enabled" render={({ field }) => (
-          <Row style={{ justifyContent: 'space-between' }}><Text style={{ flex: 1 }}>Enable inventory tracking (optional)</Text><Switch value={field.value} onValueChange={field.onChange} /></Row>
+          <Group><SwitchRow icon="warehouse" title="Inventory tracking" subtitle={field.value ? 'On: stock changes with billing and production' : 'Off: stock is not tracked'} value={field.value} onValueChange={field.onChange} /></Group>
         )} />
       </SectionCard>
     </Screen>
