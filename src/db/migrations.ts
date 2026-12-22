@@ -370,4 +370,14 @@ CREATE TABLE utility_payments (${base},
 CREATE INDEX utility_payments_bill_idx ON utility_payments(bill_id);
 `,
   },
+  {
+    version: 9,
+    name: 'invoice numbers are unique per financial year',
+    sql: `
+-- Every financial year starts again at 1, so the number alone is no longer unique: the year is part of the key.
+DROP INDEX IF EXISTS invoices_number_uq;
+CREATE UNIQUE INDEX invoices_number_uq ON invoices(company_id, fiscal_year, invoice_number)
+  WHERE invoice_number IS NOT NULL AND deleted_at IS NULL AND sync_status <> 'conflict';
+`,
+  },
 ];

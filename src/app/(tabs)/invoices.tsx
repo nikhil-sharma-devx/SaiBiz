@@ -6,8 +6,9 @@ import { useSession } from '@/state/session';
 import { deleteDraft, restoreDraft } from '@/services/invoiceService';
 import { Card, Chip, EmptyState, Row, SegmentRow, StatusChip, Money, Fab, useRefreshControl } from '@/ui/components';
 import { colors, radius, spacing, typo } from '@/ui/theme';
-import { dmy, useDbQuery, useUndoable } from '@/ui/hooks';
-import { listInvoices, type InvoiceListQuery, type InvoiceSort } from '@/repos/queries';
+import { dmy, todayIso, useDbQuery, useUndoable } from '@/ui/hooks';
+import { listInvoices, listInvoiceYears, type InvoiceListQuery, type InvoiceSort } from '@/repos/queries';
+import { financialYearOf } from '@/domain/invoiceNumber';
 
 const FILTERS: { value: NonNullable<InvoiceListQuery['status']>; label: string }[] = [
   { value: 'all', label: 'All' }, { value: 'draft', label: 'Drafts' }, { value: 'unpaid', label: 'Unpaid' }, { value: 'partial', label: 'Partial' },
@@ -27,12 +28,17 @@ export default function Invoices() {
   const [sort, setSort] = useState<InvoiceSort>('date');
   const [desc, setDesc] = useState(true);
   const [archived, setArchived] = useState(false);
-  const { data, loading } = useDbQuery((db) => listInvoices(db, { search, status, sort, desc, archived }), [search, status, sort, desc, archived]);
+  const currentYear = financialYearOf(todayIso());
+  const [year, setYear] = useState<string>(currentYear);
+  const { data: years } = useDbQuery((db) => listInvoiceYears(db), []);
+  const yearOptions = [...new Set([currentYear, ...(years ?? [])])].sort().reverse();
+  const { data, loading } = useDbQuery((db) => listInvoices(db, { search, status, sort, desc, archived, fiscalYear: year === 'all' ? undefined : year }), [search, status, sort, desc, archived, year]);
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <View style={{ paddingHorizontal: spacing.md, paddingTop: spacing.md, gap: 4 }}>
         <Searchbar placeholder="Search invoices" value={search} onChangeText={setSearch} style={{ backgroundColor: colors.card, borderRadius: radius.lg }} inputStyle={{ minHeight: 0 }} />
+        <SegmentRow horizontal value={year} onChange={setYear} options={[...yearOptions.map((y) => ({ value: y, label: `FY ${y}` })), { value: 'all', label: 'All years' }]} />
         <SegmentRow horizontal value={status} onChange={setStatus} options={FILTERS} />
         <Row>
           <View style={{ flex: 1 }}><SegmentRow horizontal value={sort} onChange={setSort} options={SORTS} /></View>
@@ -49,7 +55,7 @@ export default function Invoices() {
         renderItem={({ item: r }) => (
           <Card onPress={() => router.push(r.status === 'draft' ? `/invoice/new?id=${r.id}` : `/invoice/${r.id}`)} style={{ padding: spacing.md }}>
             <Row style={{ justifyContent: 'space-between' }}>
-              <Text numberOfLines={1} style={{ ...typo.body, fontWeight: '700', flex: 1 }}>{r.invoice_number ?? 'Draft'}</Text>
+              <Text numberOfLines={1} style={{ ...typo.body, fontWeight: '700', flex: 1 }}>{r.invoice_number ? `No. ${r.invoice_number}` : 'Draft'}{year === 'all' ? ` · ${r.fiscal_year}` : ''}</Text>
               <Money paise={r.grand_total_paise} bold />
             </Row>
             <Text numberOfLines={1} style={{ marginTop: 2 }}>{r.buyer_name}{r.buyer_id_number ? ` · ${r.buyer_id_number}` : ''}</Text>

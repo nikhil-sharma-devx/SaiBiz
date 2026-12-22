@@ -147,7 +147,7 @@ async function writeInvoice(env: StoreEnv, i: InvoiceInput, status: 'draft' | 'i
       if (typed) {
         const bad = validateInvoiceNumberFormat(typed);
         if (bad) throw new InvoiceError(bad);
-        if (await isNumberTaken(env, i.companyId, typed, i.id)) {
+        if (await isNumberTaken(env, i.companyId, typed, fy, i.id)) {
           const free = await nextFreeNumber(env, i.companyId, ns, i.invoiceDate, i.id);
           throw new InvoiceError(`${DUPLICATE_NUMBER_MESSAGE} (Next free number: ${free.number})`);
         }
@@ -408,7 +408,7 @@ export async function renumberUnsyncedInvoice(env: StoreEnv, id: string, desired
       number = desired.trim();
       const bad = validateInvoiceNumberFormat(number);
       if (bad) throw new InvoiceError(bad);
-      if (await isNumberTaken(env, inv.company_id as string, number, id)) throw new InvoiceError(DUPLICATE_NUMBER_MESSAGE);
+      if (await isNumberTaken(env, inv.company_id as string, number, String(inv.fiscal_year), id)) throw new InvoiceError(DUPLICATE_NUMBER_MESSAGE);
       seq = trailingNumber(number);
     } else {
       const free = await nextFreeNumber(env, inv.company_id as string, ns, inv.invoice_date as string, id);

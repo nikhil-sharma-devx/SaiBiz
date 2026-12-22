@@ -25,6 +25,8 @@ export interface InvoiceListQuery {
   desc?: boolean;
   /** true = only archived, false = only active (default), 'all' = both. Totals use 'all' so archived invoices still count as money owed. */
   archived?: boolean | 'all';
+  /** A financial year such as '2026-27'. Leave out for every year. */
+  fiscalYear?: string;
   customerId?: string;
   today?: string;
 }
@@ -48,10 +50,16 @@ function toListRow(r: Row, today: string): InvoiceListRow {
   };
 }
 
+/** Financial years that have at least one invoice, newest first. */
+export async function listInvoiceYears(db: Db): Promise<string[]> {
+  return (await db.all<Row>(`SELECT DISTINCT fiscal_year FROM invoices WHERE deleted_at IS NULL ORDER BY fiscal_year DESC`)).map((r) => String(r.fiscal_year));
+}
+
 export async function listInvoices(db: Db, q: InvoiceListQuery = {}): Promise<InvoiceListRow[]> {
   const where = [LIVE];
   const params: SqlValue[] = [];
   if (q.archived !== 'all') { where.push('i.archived = ?'); params.push(q.archived ? 1 : 0); }
+  if (q.fiscalYear) { where.push('i.fiscal_year = ?'); params.push(q.fiscalYear); }
   if (q.customerId) { where.push('i.customer_id = ?'); params.push(q.customerId); }
   if (q.search?.trim()) {
     const like = `%${q.search.trim()}%`;
