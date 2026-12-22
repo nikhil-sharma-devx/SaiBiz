@@ -149,6 +149,14 @@ export class SyncEngine {
           await this.markConflict(q, local, null, duplicateNumber ? 'duplicate_invoice_number' : 'issued_invoice_is_immutable');
           return 'conflict';
         }
+        // A parent row the cloud does not have (for example after the cloud was cleared while this phone still
+        // remembers it as uploaded): send the parent again as a new row, then retry this one.
+        if (result.code === '23503') {
+          const resent = await this.resendMissingParents(q.table_name, local);
+          await this.scheduleRetry(q, `${result.code}: ${result.message}${resent ? ' (sending the missing parent again)' : ''}`, false);
+          if (resent) await db.run(`UPDATE sync_queue SET next_attempt_at=NULL WHERE id=?`, [q.id]);
+          return 'failed';
+        }
         // The cloud database is missing a table or column (migration not applied yet): retry later instead of giving up for good.
         const cloudOutdated = ['PGRST204', 'PGRST205', '42P01', '42703'].includes(result.code);
         await this.scheduleRetry(q, `${result.code}: ${result.message}`, !cloudOutdated);
@@ -170,6 +178,30 @@ export class SyncEngine {
       );
       await db.run(`DELETE FROM sync_queue WHERE id=?`, [q.id]);
     });
+  }
+
+  /** Queue every locally known parent (`xxx_id` columns) for upload as a brand-new row. Returns true if any was queued. */
+  private async resendMissingParents(table: string, row: Plain): Promise<boolean> {
+    const { db, clock, uuid } = this.o.env;
+    let any = false;
+    for (const [col, val] of Object.entries(row)) {
+      if (!col.endsWith('_id') || col === 'user_id' || typeof val !== 'string' || !val) continue;
+      const base = col.slice(0, -3);
+      const parent = TABLES.find((t) => t.name === `${base}s` || t.name === `${base}es` || t.name === base.replace(/y$/, 'ies'));
+      if (!parent || parent.name === table) continue;
+      const p = await db.first<Row>(`SELECT id, version FROM ${parent.name} WHERE id=?`, [val]);
+      if (!p) continue;
+      await db.run(`UPDATE ${parent.name} SET server_version=0, sync_status='pending' WHERE id=?`, [val]);
+      const now = clock.now();
+      await db.run(`DELETE FROM sync_queue WHERE table_name=? AND row_id=? AND status IN ('pending','failed')`, [parent.name, val]);
+      await db.run(
+        `INSERT INTO sync_queue (id, table_name, row_id, op, idempotency_key, status, attempts, created_at, updated_at)
+         VALUES (?,?,?,?,?, 'pending', 0, ?, ?) ON CONFLICT(idempotency_key) DO UPDATE SET status='pending', attempts=0, next_attempt_at=NULL`,
+        [uuid(), parent.name, val, 'upsert', `${val}:${Number(p.version)}:resend`, now, now],
+      );
+      any = true;
+    }
+    return any;
   }
 
   private async scheduleRetry(q: QueueRow, message: string, permanent = false): Promise<void> {
