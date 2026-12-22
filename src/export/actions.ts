@@ -1,6 +1,7 @@
 import type { Db } from '@/db/types';
 import { getRow, type Plain } from '@/db/rowStore';
 import { getInvoiceFull, type InvoiceFull } from '@/services/invoiceService';
+import { getBranding } from '@/services/branding';
 import { formatIndianNumber } from '@/domain/money';
 import { buildBulkInvoicesHtml, sortInvoicesAscending, type CopyKind } from './invoiceHtml';
 import { buildTableWorkbook, buildWorkbook, workbookToBase64, type TableSheet } from './excel';
@@ -15,7 +16,8 @@ export const PDF_CHUNK = 60;
 
 async function assetsFor(db: Db, companyId: string) {
   const c = await getRow(db, 'companies', companyId);
-  return { company: c, assets: { logoData: (c?.logo_data as string) ?? null, signatureData: (c?.signature_data as string) ?? null } };
+  const b = await getBranding(db);
+  return { company: c, assets: { logoData: (c?.logo_data as string) ?? null, signatureData: (c?.signature_data as string) ?? null, logoScale: b.logoScale, signatureScale: b.signatureScale } };
 }
 
 export async function loadFulls(db: Db, ids: string[]): Promise<InvoiceFull[]> {

@@ -7,12 +7,25 @@ import { Card, Screen, Button } from '@/ui/components';
 import { Group, IconBadge, ListRow, SectionHeader } from '@/ui/kit';
 import { colors, spacing, type } from '@/ui/theme';
 import { useSession } from '@/state/session';
-import { useT } from '@/i18n';
+import { useT, LANGUAGES, useLang } from '@/i18n';
+import { useDbQuery } from '@/ui/hooks';
+import { getRow } from '@/db/rowStore';
+import { getNumberingState } from '@/services/numbering';
+import { getOpsSettings } from '@/services/opsSettings';
+import { localDateIso } from '@/domain/localDate';
 
 export default function Settings() {
   const { email, name, userId, sync, signOut } = useSession();
   const router = useRouter();
   const t = useT();
+  const env = useSession((s) => s.env);
+  const companyId = useSession((s) => s.companyId);
+  const lang = useLang((s) => s.lang);
+  const { data: cur } = useDbQuery(async (db) => ({
+    company: companyId ? await getRow(db, 'companies', companyId) : null,
+    next: env && companyId ? (await getNumberingState(env, companyId, localDateIso()))?.nextNumber ?? null : null,
+    ops: await getOpsSettings(db),
+  }), [companyId]);
   const unsynced = sync.pending + sync.failed + sync.conflicts;
 
   const out = () => {
@@ -42,15 +55,15 @@ export default function Settings() {
       <View style={{ marginTop: spacing.lg }}>
         <SectionHeader title={t('Business')} />
         <Group>
-          <ListRow icon="domain" title={t('Business profile')} subtitle={t('Name, GSTIN, bank details, logo')} onPress={() => router.push('/profile')} />
-          <ListRow icon="numeric" title={t('Invoice numbering')} subtitle={t('Start number, prefix and series letter')} onPress={() => router.push('/numbering')} />
+          <ListRow icon="domain" title={t('Business profile')} subtitle={(cur?.company?.name as string | undefined) || t('Name, GSTIN, bank details, logo')} onPress={() => router.push('/profile')} />
+          <ListRow icon="numeric" title={t('Invoice numbering')} subtitle={cur?.next ? `${t('Next number')}: ${cur.next}` : t('Start number, prefix and series letter')} onPress={() => router.push('/numbering')} />
         </Group>
       </View>
 
       <View style={{ marginTop: spacing.lg }}>
         <SectionHeader title={t('Preferences')} />
         <Group>
-          <ListRow icon="tune-variant" title={t('Preferences')} subtitle={t('Defaults, inventory and labour')} onPress={() => router.push('/preferences')} />
+          <ListRow icon="tune-variant" title={t('Preferences')} subtitle={`${LANGUAGES.find((l) => l.value === lang)?.label ?? ''} · ${t('Inventory sync on new invoices')}: ${cur?.ops.linkBilling === false ? t('Off') : t('On')}`} onPress={() => router.push('/preferences')} />
         </Group>
       </View>
 

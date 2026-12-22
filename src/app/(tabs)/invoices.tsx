@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { FlatList, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { IconButton, Searchbar, Text } from 'react-native-paper';
+import { Button as PaperButton, IconButton, Menu, Searchbar, Text } from 'react-native-paper';
 import { useSession } from '@/state/session';
 import { deleteDraft, restoreDraft } from '@/services/invoiceService';
 import { Card, Chip, EmptyState, Row, SegmentRow, StatusChip, Money, Fab, useRefreshControl } from '@/ui/components';
@@ -30,6 +30,7 @@ export default function Invoices() {
   const [sort, setSort] = useState<InvoiceSort>('date');
   const [desc, setDesc] = useState(true);
   const [archived, setArchived] = useState(false);
+  const [sortMenu, setSortMenu] = useState(false);
   const currentYear = financialYearOf(todayIso());
   const [year, setYear] = useState<string>(currentYear);
   const { data: years } = useDbQuery((db) => listInvoiceYears(db), []);
@@ -42,10 +43,16 @@ export default function Invoices() {
         <Searchbar placeholder={t('Search invoices')} value={search} onChangeText={setSearch} style={{ backgroundColor: colors.card, borderRadius: radius.lg }} inputStyle={{ minHeight: 0 }} />
         <SegmentRow horizontal value={year} onChange={setYear} options={[...yearOptions.map((y) => ({ value: y, label: `FY ${y}` })), { value: 'all', label: t('All years') }]} />
         <SegmentRow horizontal value={status} onChange={setStatus} options={FILTERS.map((f) => ({ ...f, label: t(f.label) }))} />
-        <Row>
-          <View style={{ flex: 1 }}><SegmentRow horizontal value={sort} onChange={setSort} options={SORTS.map((f) => ({ ...f, label: t(f.label) }))} /></View>
-          <IconButton icon={desc ? 'sort-descending' : 'sort-ascending'} mode="contained-tonal" size={20} onPress={() => setDesc(!desc)} accessibilityLabel="Toggle sort direction" />
-          <IconButton icon={archived ? 'archive' : 'archive-outline'} mode={archived ? 'contained' : 'contained-tonal'} size={20} onPress={() => setArchived(!archived)} accessibilityLabel="Show archived" />
+        <Row style={{ justifyContent: 'space-between' }}>
+          <Menu visible={sortMenu} onDismiss={() => setSortMenu(false)} anchor={
+            <PaperButton compact icon={desc ? 'sort-descending' : 'sort-ascending'} onPress={() => setSortMenu(true)} accessibilityLabel={t('Sort')}>
+              {t('Sort')}: {t(SORTS.find((x) => x.value === sort)!.label)}
+            </PaperButton>
+          }>
+            {SORTS.map((o) => <Menu.Item key={o.value} title={t(o.label)} leadingIcon={sort === o.value ? 'check' : undefined}
+              onPress={() => { if (sort === o.value) setDesc(!desc); else { setSort(o.value); setDesc(true); } setSortMenu(false); }} />)}
+          </Menu>
+          <IconButton icon={archived ? 'archive' : 'archive-outline'} mode={archived ? 'contained' : 'contained-tonal'} size={20} onPress={() => setArchived(!archived)} accessibilityLabel={t('Show archived')} />
         </Row>
       </View>
       <FlatList
@@ -64,9 +71,8 @@ export default function Invoices() {
             <Text style={{ color: colors.muted, ...typo.caption }}>{dmy(r.invoice_date)}</Text>
             <Row style={{ marginTop: 6, flexWrap: 'wrap' }}>
               <StatusChip status={r.payment_status} />
-              {r.status === 'issued' && r.paid_paise > 0 ? <Chip label={`Paid ₹${(r.paid_paise / 100).toLocaleString('en-IN')}`} tone="green" /> : null}
-              {r.status === 'issued' && r.outstanding_paise > 0 ? <Chip label={`Due ₹${(r.outstanding_paise / 100).toLocaleString('en-IN')}`} tone="orange" /> : null}
-              <StatusChip status={r.sync_status} />
+              {r.status === 'issued' && r.paid_paise > 0 && r.outstanding_paise > 0 ? <Chip label={`Due ₹${(r.outstanding_paise / 100).toLocaleString('en-IN')}`} tone="orange" /> : null}
+              {r.sync_status !== 'synced' ? <StatusChip status={r.sync_status} /> : null}
               {r.status === 'draft' ? (
                 <IconButton icon="delete-outline" size={18} iconColor={colors.red} accessibilityLabel="Delete draft" style={{ margin: 0, marginLeft: 'auto' }}
                   onPress={() => void undoable(() => deleteDraft(env, r.id), () => restoreDraft(env, r.id), 'Draft deleted')} />

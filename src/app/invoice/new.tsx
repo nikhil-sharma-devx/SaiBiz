@@ -16,6 +16,7 @@ import { usePreview } from '@/state/preview';
 import { customerSchema, invoiceFormSchema, type CustomerForm, type InvoiceFormValues, type ItemForm } from '@/validation/schemas';
 import { formToInput, fullToForm, liveCalc, previewFull } from '@/services/invoiceForm';
 import { deleteDraft, getInvoiceFull, issueInvoice, saveDraft, restoreDraft } from '@/services/invoiceService';
+import { getBranding, type BrandSizes } from '@/services/branding';
 import { getNumberingState, type NumberingState } from '@/services/numbering';
 import { saveCustomer } from '@/services/masterData';
 import { listCustomers, listProducts, stockLevels } from '@/repos/queries';
@@ -167,7 +168,8 @@ export default function InvoiceEditor() {
   const onPreview = handleSubmit(async (v) => {
     const co = refs?.company; if (!co) return;
     const full = previewFull(formToInput(v, companyId, id), co, shownNo || suggested || 'PREVIEW');
-    setPreview(wrapDocument([buildInvoiceBody(full, 'original', { logoData: co.logo_data as string, signatureData: co.signature_data as string })]), 'Invoice preview');
+    const build = (b: BrandSizes) => wrapDocument([buildInvoiceBody(full, 'original', { logoData: co.logo_data as string, signatureData: co.signature_data as string, ...b })]);
+    setPreview(build(await getBranding(env.db)), 'Invoice preview', build);
     router.push('/preview');
   }, () => toast('Fix the highlighted fields first. The preview needs a complete invoice.', { tone: 'error' }));
 
