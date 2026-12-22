@@ -52,3 +52,14 @@ export const HI: Record<string, string> = {
   'Edit invoice (returns, corrections)': 'बिल सुधारें (वापसी, गलती)',
   'Save changes': 'बदलाव सेव करें',
 };
+
+Object.assign(HI, {
+  'Defaults': 'डिफ़ॉल्ट', 'Next number': 'अगला नंबर', 'On': 'चालू', 'Off': 'बंद', 'Inventory': 'स्टॉक',
+});
+
+Object.assign(HI, { 'Sort': 'क्रम', 'Show archived': 'संग्रहित दिखाएँ' });
+
+Object.assign(HI, {
+  'Logo size': 'लोगो का आकार', 'Signature size': 'हस्ताक्षर का आकार',
+  'Changes are saved automatically and used on every bill.': 'बदलाव अपने आप सेव होते हैं और हर बिल पर लागू होते हैं।',
+});
