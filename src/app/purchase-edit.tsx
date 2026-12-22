@@ -78,20 +78,21 @@ export default function PurchaseEdit() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lines, other, roundOff, supplier, data]);
 
+  const isFinal = data?.existing?.purchase.status === 'finalized';
   const saveDraft = async () => { if (await run(() => savePurchaseDraft(env, toInput()))) router.back(); };
   const once = useSingleFlight();
   const finalize = () => once(finalizeConfirmed);
   const finalizeConfirmed = async () => {
     const t = preview.calc?.totals.grandTotalPaise ?? 0;
-    if (!(await confirm('Finalize purchase?', `Total ${formatINR(t)}. After finalizing, the amounts are locked. Corrections are made with a return or by cancelling.`, 'Finalize'))) return;
+    if (!(await confirm(isFinal ? 'Save changes to this purchase?' : 'Finalize purchase?', `Total ${formatINR(t)}. ${isFinal ? 'Stock is adjusted by the difference and the change is recorded in the history.' : 'You can still edit it later if something changes.'}`, isFinal ? 'Save changes' : 'Finalize'))) return;
     const pid = await run(() => finalizePurchase(env, toInput()));
     if (pid) router.replace({ pathname: '/purchase/[id]', params: { id: pid } });
   };
 
   const totals = preview.calc?.totals;
   return (
-    <Screen footer={<Row><Button mode="outlined" style={{ flex: 1 }} onPress={saveDraft}>Save draft</Button><Button mode="contained" style={{ flex: 1 }} onPress={finalize}>Finalize</Button></Row>}>
-      <Stack.Screen options={{ title: id ? 'Edit purchase draft' : 'New purchase' }} />
+    <Screen footer={<Row>{isFinal ? null : <Button mode="outlined" style={{ flex: 1 }} onPress={saveDraft}>Save draft</Button>}<Button mode="contained" style={{ flex: 1 }} onPress={finalize}>{isFinal ? 'Save changes' : 'Finalize'}</Button></Row>}>
+      <Stack.Screen options={{ title: isFinal ? 'Edit purchase' : id ? 'Edit purchase draft' : 'New purchase' }} />
       <SectionCard title="Supplier bill">
         <Button mode="outlined" icon="account-outline" onPress={() => setPickSupplier(true)} contentStyle={{ justifyContent: 'flex-start' }}>
           {supplier ? `${supplier.name}${supplier.gstin ? ` · ${supplier.gstin}` : ''}` : 'Choose supplier *'}

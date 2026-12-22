@@ -7,6 +7,7 @@ import { Card, Screen } from '@/ui/components';
 import { Group, IconBadge, ListRow, SectionHeader } from '@/ui/kit';
 import { colors, spacing, type } from '@/ui/theme';
 import { useSession } from '@/state/session';
+import { useT } from '@/i18n';
 
 type Icon = React.ComponentProps<typeof ListRow>['icon'];
 type Item = { title: string; subtitle: string; icon: Icon; href: Href };
@@ -35,15 +36,7 @@ const SECTIONS: Section[] = [
     { title: 'GST summary', subtitle: 'Tax collected, paid and payable', icon: 'percent-outline', href: '/gst' },
     { title: 'GSTR-1 export', subtitle: 'Monthly sales return file for your accountant', icon: 'file-export-outline', href: '/gstr1' },
     { title: 'Reports', subtitle: 'Sales and purchase reports', icon: 'chart-box-outline', href: '/reports' },
-    { title: 'Export Center', subtitle: 'PDF and Excel, share on WhatsApp', icon: 'export-variant', href: '/export' },
-  ] },
-  { title: 'Business', items: [
-    { title: 'Business profile', subtitle: 'Name, GSTIN, bank details, logo', icon: 'domain', href: '/profile' },
-    { title: 'Invoice numbering', subtitle: 'Prefix, starting number, yearly restart', icon: 'numeric', href: '/numbering' },
-  ] },
-  { title: 'Account', items: [
-    { title: 'Sync & backup', subtitle: 'Cloud backup status and conflicts', icon: 'cloud-sync-outline', href: '/sync' },
-    { title: 'Account & settings', subtitle: 'Signed-in account, sign out', icon: 'account-cog-outline', href: '/settings' },
+    { title: 'Export center', subtitle: 'PDF and Excel, share on WhatsApp', icon: 'export-variant', href: '/export' },
   ] },
 ];
 
@@ -51,20 +44,23 @@ export default function More() {
   const router = useRouter();
   const email = useSession((s) => s.email);
   const name = useSession((s) => s.name);
+  const t = useT();
   return (
     <Screen tab>
-      <Card style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
+      <Card onPress={() => router.push('/settings')} style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
         <IconBadge icon="account-outline" size={48} />
         <View style={{ flex: 1 }}>
-          <Text style={[type.headline, { color: colors.text }]} numberOfLines={1}>{name ?? 'Your account'}</Text>
+          <Text style={[type.headline, { color: colors.text }]} numberOfLines={1}>{name ?? t('Your account')}</Text>
           {email ? <Text style={[type.caption, { color: colors.muted }]} numberOfLines={1}>{email}</Text> : null}
+          <Text style={[type.caption, { color: colors.accentDark, marginTop: 2 }]}>{t('Account, business, preferences and backup')}</Text>
         </View>
+        <IconBadge icon="chevron-right" size={32} />
       </Card>
       {SECTIONS.map((sec) => (
         <View key={sec.title} style={{ marginTop: spacing.lg }}>
-          <SectionHeader title={sec.title} />
+          <SectionHeader title={t(sec.title)} />
           <Group>
-            {sec.items.map((i) => <ListRow key={i.title} icon={i.icon} title={i.title} subtitle={i.subtitle} onPress={() => router.push(i.href)} />)}
+            {sec.items.map((i) => <ListRow key={i.title} icon={i.icon} title={t(i.title)} subtitle={t(i.subtitle)} onPress={() => router.push(i.href)} />)}
           </Group>
         </View>
       ))}

@@ -47,7 +47,7 @@ export default function LabourHub() {
     { icon: 'truck-delivery-outline', label: 'Transport', hint: 'Vehicles and trips', onPress: () => go('/transport') },
     { icon: 'warehouse', label: 'Inventory', hint: 'Stock in hand', onPress: () => go('/inventory') },
     { icon: 'chart-box-outline', label: 'Reports', hint: 'Totals and exports', onPress: () => go('/labour/reports') },
-    { icon: 'cog-outline', label: 'Settings', hint: 'Links and defaults', onPress: () => go('/labour/settings') },
+    { icon: 'cog-outline', label: 'Preferences', hint: 'Links and defaults', onPress: () => go('/preferences') },
   ];
 
   const kpis: [string, React.ReactNode][] = [

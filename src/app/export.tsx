@@ -54,7 +54,7 @@ export default function ExportCenter() {
 
   return (
     <Screen>
-      <Stack.Screen options={{ title: 'Export Center' }} />
+      <Stack.Screen options={{ title: 'Export center' }} />
       <SectionCard title="1 · What to export">
         <SegmentRow value={mode} onChange={setMode} options={[{ value: 'preset', label: 'By date' }, { value: 'numbers', label: 'Invoice no. range' }, { value: 'selected', label: 'Pick invoices' }]} />
         {mode === 'preset' ? (

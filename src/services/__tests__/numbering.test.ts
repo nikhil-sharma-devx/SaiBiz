@@ -7,7 +7,7 @@ import { SyncEngine } from '@/sync/engine';
 import { listInvoices } from '@/repos/queries';
 import { sortInvoicesAscending } from '@/export/invoiceHtml';
 import { sortByInvoiceNumber, suggestNextSeq, trailingNumber, validateNumberingSettings, DEFAULT_NUMBERING } from '@/domain/invoiceNumber';
-import { cancelInvoice, getInvoiceFull, issueInvoice, renumberUnsyncedInvoice, saveDraft, type InvoiceInput } from '../invoiceService';
+import { cancelInvoice, deleteCancelledInvoice, getInvoiceFull, issueInvoice, renumberUnsyncedInvoice, saveDraft, type InvoiceInput } from '../invoiceService';
 import { getNumberingState, saveNumberingSettings } from '../numbering';
 
 const DUP = /already in use/;
@@ -56,9 +56,8 @@ describe('numbering helpers', () => {
     const restarting = [{ fy: '2026-27', seq: 1 }, { fy: '2025-26', seq: 40 }, { fy: '2026-27', seq: 2 }, { fy: '2025-26', seq: 1 }].map((x) => ({ fiscalYear: x.fy, series: '', seq: x.seq, number: String(x.seq) }));
     expect(sortByInvoiceNumber(restarting, (r) => r).map((r) => `${r.fiscalYear}#${r.seq}`)).toEqual(['2025-26#1', '2025-26#40', '2026-27#1', '2026-27#2']);
   });
-  it('rejects a yearly restart whose number has no year in it', () => {
-    expect(validateNumberingSettings({ ...DEFAULT_NUMBERING, fyReset: true })).toMatch(/include the year/);
-    expect(validateNumberingSettings({ ...DEFAULT_NUMBERING, fyReset: true, format: '{PREFIX}{FYS}/{SEQ}' })).toBeNull();
+  it('validates the settings; the year is not needed in the number because it is part of the key', () => {
+    expect(validateNumberingSettings(DEFAULT_NUMBERING)).toBeNull();
     expect(validateNumberingSettings({ ...DEFAULT_NUMBERING, startNumber: 0 })).toMatch(/1 or more/);
     expect(validateNumberingSettings({ ...DEFAULT_NUMBERING, prefix: 'TOOLONGPREFIX' })).toMatch(/at most 8/);
     expect(validateNumberingSettings({ ...DEFAULT_NUMBERING, prefix: 'ABCDEFGH', startNumber: 999_999_999 })).toMatch(/16 characters/);
@@ -169,22 +168,43 @@ describe('manual mode, start number, prefix and yearly restart', () => {
     expect(trailingNumber('SS-2')).toBe(2);
   });
 
-  it('switching on the yearly restart adds the year; switching it off returns to plain numbers', async () => {
+  it('every financial year starts again at plain 1, 2, 3 and the year is part of the key', async () => {
     const { db, env, companyId } = await setup();
-    await issueInvoice(env, input(companyId, { invoiceDate: '2026-03-10' })); // previous financial year
-    await saveNumberingSettings(env, companyId, { mode: 'auto', prefix: '', startNumber: 1, fyReset: true });
-    const y1 = await issueInvoice(env, input(companyId, { invoiceDate: '2026-06-11' }));
-    const y2 = await issueInvoice(env, input(companyId, { invoiceDate: '2027-04-01' }));
-    expect([await numberOf(db, y1), await numberOf(db, y2)]).toEqual(['26-27/1', '27-28/1']);
-    await saveNumberingSettings(env, companyId, { mode: 'auto', prefix: '', startNumber: 1, fyReset: false });
-    expect((await getRow(db, 'companies', companyId))!.invoice_number_format).toBe('{PREFIX}{SEQ}');
+    const a1 = await issueInvoice(env, input(companyId, { invoiceDate: '2026-03-10' })); // 2025-26
+    const b1 = await issueInvoice(env, input(companyId, { invoiceDate: '2026-06-11' })); // 2026-27
+    const b2 = await issueInvoice(env, input(companyId, { invoiceDate: '2026-07-01' }));
+    const c1 = await issueInvoice(env, input(companyId, { invoiceDate: '2027-04-01' })); // 2027-28
+    expect([a1, b1, b2, c1].length).toBe(4);
+    expect(await Promise.all([a1, b1, b2, c1].map((x) => numberOf(db, x)))).toEqual(['1', '1', '2', '1']);
+    const years = (await Promise.all([a1, b1, b2, c1].map(async (x) => (await getInvoiceFull(db, x))!.invoice.fiscal_year)));
+    expect(years).toEqual(['2025-26', '2026-27', '2026-27', '2027-28']);
+    expect((await getNumberingState(env, companyId, '2026-08-01'))!.nextNumber).toBe('3');
+  });
+
+  it('a deleted invoice gives its number back: the next invoice reuses it', async () => {
+    const { db, env, companyId } = await setup();
+    const one = await issueInvoice(env, input(companyId));
+    const two = await issueInvoice(env, input(companyId));
+    const three = await issueInvoice(env, input(companyId));
+    expect(three).toBeTruthy();
+    await cancelInvoice(env, two, 'wrong buyer');
+    await deleteCancelledInvoice(env, two);
+    expect((await getNumberingState(env, companyId, '2026-06-10'))!.nextNumber).toBe('2');
+    const again = await issueInvoice(env, input(companyId));
+    expect(await numberOf(db, again)).toBe('2');
+    expect(await numberOf(db, one)).toBe('1');
+    expect((await getNumberingState(env, companyId, '2026-06-10'))!.nextNumber).toBe('4');
+    // deleting the highest one frees that number too
+    await cancelInvoice(env, three, 'duplicate');
+    await deleteCancelledInvoice(env, three);
+    expect((await getNumberingState(env, companyId, '2026-06-10'))!.nextNumber).toBe('3');
   });
 
   it('refuses invalid settings and leaves existing invoices untouched', async () => {
     const { db, env, companyId } = await setup();
     const a = await issueInvoice(env, input(companyId));
-    await expect(saveNumberingSettings(env, companyId, { mode: 'auto', prefix: '', startNumber: 0, fyReset: false })).rejects.toThrow(/1 or more/);
-    await expect(saveNumberingSettings(env, companyId, { mode: 'auto', prefix: '', startNumber: 1, fyReset: true, format: '{SEQ}' })).rejects.toThrow(/include the year/);
+    await expect(saveNumberingSettings(env, companyId, { mode: 'auto', prefix: '', startNumber: 0 })).rejects.toThrow(/1 or more/);
+    await expect(saveNumberingSettings(env, companyId, { mode: 'auto', prefix: '', startNumber: 1, format: 'NOSEQ' })).rejects.toThrow(/must contain \{SEQ\}/);
     expect(await numberOf(db, a)).toBe('1');
   });
 });

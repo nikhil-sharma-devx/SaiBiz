@@ -184,12 +184,14 @@ export default function InvoiceDetail() {
         <Button mode="contained" onPress={() => router.push(`/invoice/new?id=${id}`)} style={{ marginBottom: spacing.md }}>Continue editing draft</Button>
       )}
 
+      {issued ? <Button mode="contained-tonal" icon="pencil" onPress={() => router.push(`/invoice/new?id=${id}`)} style={{ marginBottom: spacing.md }}>Edit invoice (returns, corrections)</Button> : null}
+
       <SectionCard title="Actions" collapsible initiallyOpen={false}>
         <Button mode="outlined" icon="content-copy" onPress={duplicate}>Duplicate as new draft</Button>
         <Button mode="outlined" icon="archive-outline" onPress={() => run(() => setArchived(env, id, !inv.archived))}>{inv.archived ? 'Unarchive' : 'Archive'}</Button>
         {issued ? <Button mode="outlined" icon="cancel" textColor={colors.red} onPress={() => setCancelOpen(true)}>Cancel invoice…</Button> : null}
         {inv.status === 'cancelled' ? <Button mode="outlined" icon="delete-outline" textColor={colors.red} onPress={() => void doDelete()}>Delete cancelled invoice</Button> : null}
-        <Text style={{ color: colors.muted, ...typo.caption }}>Issued invoices are locked. To correct one, cancel it (with a reason) and issue a corrected invoice, or duplicate it as a draft. A cancelled invoice can then be deleted.</Text>
+        <Text style={{ color: colors.muted, ...typo.caption }}>An issued invoice can be edited at any time and keeps its number; every change is recorded in the history. Cancel an invoice only when it was raised by mistake. A cancelled invoice can then be deleted, and its number is used again.</Text>
       </SectionCard>
 
       <SectionCard title="Audit trail" collapsible initiallyOpen={false}>

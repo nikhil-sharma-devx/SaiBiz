@@ -46,7 +46,7 @@ export interface NumberingSettings extends NumberFormatConfig {
   mode: NumberingMode;
   /** First number used when nothing has been issued yet (or when it is higher than max + 1). */
   startNumber: number;
-  /** Restart the sequence every financial year (the number then must include the year). */
+  /** Always true: every financial year starts again at 1. The year is part of the invoice's key, not of its number. */
   fyReset: boolean;
   /** Optional per-device series ("A", "B") so offline phones can never collide. */
   deviceCode: string;
@@ -60,7 +60,7 @@ export const DEFAULT_NUMBER_FORMAT: NumberFormatConfig = {
 };
 
 export const DEFAULT_NUMBERING: NumberingSettings = {
-  ...DEFAULT_NUMBER_FORMAT, mode: 'auto', startNumber: 1, fyReset: false, deviceCode: '',
+  ...DEFAULT_NUMBER_FORMAT, mode: 'auto', startNumber: 1, fyReset: true, deviceCode: '',
 };
 
 export function formatInvoiceNumber(cfg: NumberFormatConfig, fy: string, seq: number, deviceCode = ''): string {
@@ -105,7 +105,6 @@ export function validateNumberingSettings(s: NumberingSettings): string | null {
   if (s.prefix.length > 8) return 'The prefix can have at most 8 characters.';
   if (s.prefix && !/^[A-Za-z0-9/-]+$/.test(s.prefix)) return 'Use only letters, digits, "/" and "-" in the prefix.';
   if (!s.format.includes('{SEQ}')) return 'The number format must contain {SEQ}.';
-  if (s.fyReset && !/\{FYS?\}/.test(s.format)) return 'When numbers restart each financial year, the format must include the year ({FY} or {FYS}).';
   const sample = formatInvoiceNumber(s, '2026-27', s.startNumber, s.deviceCode);
   return validateInvoiceNumberFormat(sample);
 }

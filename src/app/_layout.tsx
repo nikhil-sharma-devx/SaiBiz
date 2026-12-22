@@ -10,6 +10,7 @@ import { useSession } from '@/state/session';
 import { colors, headerOptions, theme } from '@/ui/theme';
 import { ToastHost } from '@/ui/toast';
 import { ReminderSync } from '@/ui/ReminderSync';
+import { LanguageSync } from '@/ui/LanguageSync';
 
 export default function RootLayout() {
   const status = useSession((s) => s.status);
@@ -50,6 +51,7 @@ export default function RootLayout() {
             </Stack>
           )}
           <ReminderSync />
+          <LanguageSync />
           <ToastHost />
         </PaperProvider>
       </SafeAreaProvider>

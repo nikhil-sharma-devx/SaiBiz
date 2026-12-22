@@ -25,7 +25,7 @@ export default function Attendance() {
   const { data } = useDbQuery(async (db) => (gid ? { gid, date, roster: await membersOfGroupOn(db, gid, date), saved: await attendanceFor(db, gid, date) } : null), [gid, date]);
 
   if (!base) return <Screen><Loading /></Screen>;
-  if (!base.ops.individualAttendance) return <Screen><Card><EmptyState title="Individual attendance is off" hint="Turn it on in Labour settings. Payment never depends on attendance; the number of labourers can also be typed on each production entry." action="Open settings" onAction={() => router.push('/labour/settings')} /></Card></Screen>;
+  if (!base.ops.individualAttendance) return <Screen><Card><EmptyState title="Individual attendance is off" hint="Turn it on in Settings, Preferences. Payment never depends on attendance; the number of labourers can also be typed on each production entry." action="Open settings" onAction={() => router.push('/labour/settings')} /></Card></Screen>;
   if (base.groups.length === 0) return <Screen><Card><EmptyState title="No labour groups yet" action="Add labour group" onAction={() => router.push('/labour/group-form')} /></Card></Screen>;
 
   const controls = (
