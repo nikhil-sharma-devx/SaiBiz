@@ -113,7 +113,10 @@ async function writePurchase(env: StoreEnv, i: PurchaseInput, status: 'draft' | 
     const company = await getRow(env.db, 'companies', await companyIdOf(env));
     if (!company) throw new PurchaseError('Business profile not found. Set it up first.');
     const existing = i.id ? await getRow(env.db, 'purchases', i.id) : null;
-    if (existing && existing.status !== 'draft') throw new PurchaseError('A finalized purchase is locked. Record a return or cancel it instead.');
+    if (existing && existing.status === 'cancelled') throw new PurchaseError('A cancelled purchase cannot be edited.');
+    // A finalized purchase stays finalized and is corrected in place.
+    const revising = !!existing && existing.status === 'finalized';
+    if (revising && status !== 'finalized') throw new PurchaseError('A finalized purchase cannot go back to a draft.');
     const supplier = i.supplierId ? await getRow(env.db, 'suppliers', i.supplierId) : null;
 
     const errs = validatePurchaseInput(i, supplier, status === 'finalized');
@@ -129,6 +132,10 @@ async function writePurchase(env: StoreEnv, i: PurchaseInput, status: 'draft' | 
 
     const { supply, calc, pos } = compute(i, supplier, String(company.state_code ?? '08'));
     const now = env.clock.now();
+    if (revising) {
+      const paid = await paidTotal(env.db, i.id!);
+      if (calc.totals.grandTotalPaise < paid) throw new PurchaseError(`Payments of ${formatINR(paid)} are already recorded, which is more than the new total of ${formatINR(calc.totals.grandTotalPaise)}. Void or reduce a payment first.`);
+    }
     const p = await saveRow(env, 'purchases', {
       id: i.id, supplier_id: supplier ? (supplier.id as string) : null,
       supplier_name: supplier ? (supplier.name as string) : '', supplier_gstin: supplier?.gstin ?? null,
@@ -139,7 +146,7 @@ async function writePurchase(env: StoreEnv, i: PurchaseInput, status: 'draft' | 
       cgst_paise: calc.totals.cgstPaise, sgst_paise: calc.totals.sgstPaise, igst_paise: calc.totals.igstPaise,
       other_charges_paise: calc.totals.otherChargesPaise, round_off_paise: calc.totals.roundOffPaise, grand_total_paise: calc.totals.grandTotalPaise,
       itc_eligible_paise: calc.itc.eligible.totalPaise, itc_ineligible_paise: calc.itc.ineligible.totalPaise, itc_pending_paise: calc.itc.pending.totalPaise,
-      finalized_at: status === 'finalized' ? now : null, archived: false,
+      finalized_at: revising ? existing!.finalized_at : status === 'finalized' ? now : null, archived: revising ? !!existing!.archived : false,
     }, { inTx: true });
     const purchaseId = p.id as string;
 
@@ -160,6 +167,18 @@ async function writePurchase(env: StoreEnv, i: PurchaseInput, status: 'draft' | 
     for (const o of olds) if (!keep.has(o.id as string)) await saveRow(env, 'purchase_items', { id: o.id, deleted_at: now }, { inTx: true });
 
     // Stock-in: only when the owner turned inventory on AND the product opts in. Never silent: it is a ledger entry.
+    if (revising) {
+      // Take the old stock-in back (only what is still on the shelf can be taken back), then post the corrected one.
+      const oldMoves = await env.db.all<Row>(`SELECT id, product_id, quantity_milli FROM stock_movements WHERE purchase_id=? AND movement_type='purchase' AND deleted_at IS NULL`, [purchaseId]);
+      const net = new Map<string, number>();
+      for (const m of oldMoves) net.set(m.product_id as string, (net.get(m.product_id as string) ?? 0) - Number(m.quantity_milli));
+      for (const it of i.items) if (it.productId && (await tracksStock(env, company, it.productId))) net.set(it.productId, (net.get(it.productId) ?? 0) + it.quantityMilli);
+      for (const [pid, delta] of net) if (delta < 0) {
+        const prod = await getRow(env.db, 'products', pid);
+        try { await assertCanRemove(env, pid, -delta, String(prod?.name ?? 'this product')); } catch (e) { throw new PurchaseError((e as Error).message); }
+      }
+      for (const m of oldMoves) await saveRow(env, 'stock_movements', { id: m.id, deleted_at: now }, { inTx: true });
+    }
     if (status === 'finalized') {
       for (const it of i.items) {
         if (await tracksStock(env, company, it.productId)) {
@@ -170,8 +189,9 @@ async function writePurchase(env: StoreEnv, i: PurchaseInput, status: 'draft' | 
         }
       }
     }
-    await audit(env, purchaseId, status === 'finalized' ? 'finalized' : existing ? 'draft_updated' : 'draft_created', {
+    await audit(env, purchaseId, revising ? 'revised' : status === 'finalized' ? 'finalized' : existing ? 'draft_updated' : 'draft_created', {
       supplier_invoice_no: billNo, grand_total_paise: calc.totals.grandTotalPaise,
+      ...(revising ? { before: { grand_total_paise: Number(existing!.grand_total_paise) } } : {}),
     });
     return purchaseId;
   });

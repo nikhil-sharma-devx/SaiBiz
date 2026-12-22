@@ -44,7 +44,7 @@ export class FakeCloud {
 
     if (table === 'invoices' && row.invoice_number) {
       for (const o of rows.values()) {
-        if (o.id !== id && o.user_id === userId && o.invoice_number === row.invoice_number && !o.deleted_at) {
+        if (o.id !== id && o.user_id === userId && o.invoice_number === row.invoice_number && o.fiscal_year === row.fiscal_year && o.company_id === row.company_id && !o.deleted_at) {
           return { kind: 'rejected', code: '23505', message: 'duplicate key value violates invoices_number_uq' };
         }
       }

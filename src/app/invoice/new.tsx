@@ -56,6 +56,8 @@ export default function InvoiceEditor() {
   const w = useWatch({ control });
 
   const [ready, setReady] = useState(false);
+  /** Editing an invoice that is already issued: it keeps its number and stays issued. */
+  const [issuedNo, setIssuedNo] = useState<string | null>(null);
   const [numState, setNumState] = useState<NumberingState | null>(null);
   const [noText, setNoText] = useState('');
   const [noEdited, setNoEdited] = useState(false);
@@ -78,6 +80,7 @@ export default function InvoiceEditor() {
       if (id) {
         const full = await getInvoiceFull(env.db, id);
         if (full && full.invoice.status === 'draft') reset(fullToForm(full));
+        else if (full && full.invoice.status === 'issued') { reset(fullToForm(full)); setIssuedNo(String(full.invoice.invoice_number ?? '')); }
         else if (full) { router.replace(`/invoice/${id}`); return; }
       } else {
         const c = customerId ? refs.customers.find((x) => x.id === customerId) : undefined;
@@ -171,13 +174,13 @@ export default function InvoiceEditor() {
   const once = useSingleFlight();
   const onIssue = handleSubmit((v) => once(() => issueConfirmed(v)), () => toast('Please fix the highlighted fields. Some required details are missing or invalid.', { tone: 'error' }));
   const issueConfirmed = async (v: InvoiceFormValues) => {
-    const ok = await confirm('Issue this invoice?', `${v.buyerName}\nTotal ${formatINR(calc.totals.grandTotalPaise)}\n\nOnce issued the invoice number is fixed and the invoice is locked. Corrections need a cancellation.`, 'Issue invoice');
+    const ok = await confirm('Issue this invoice?', issuedNo != null ? `${v.buyerName}\nNew total ${formatINR(calc.totals.grandTotalPaise)}\n\nThe invoice keeps its number ${issuedNo}. Stock is adjusted by the difference and the change is recorded in the history.` : `${v.buyerName}\nTotal ${formatINR(calc.totals.grandTotalPaise)}\n\nThe invoice number is fixed once issued. You can still edit the invoice later if something changes.`, issuedNo != null ? 'Save changes' : 'Issue invoice');
     if (!ok) return;
     setBusy(true);
     try {
       const cid = await maybeSaveBuyer(v);
       const issuedId = await run(() => issueInvoice(env, { ...formToInput({ ...v, customerId: cid }, companyId, id), invoiceNumber: typedNo }));
-      if (issuedId) { allowLeave(); router.replace(`/invoice/${issuedId}`); }
+      if (issuedId) { allowLeave(); if (issuedNo != null) router.back(); else router.replace(`/invoice/${issuedId}`); }
     } catch (e) { toastError('Could not issue invoice', (e as Error).message); } finally { setBusy(false); }
   };
 
@@ -193,13 +196,13 @@ export default function InvoiceEditor() {
             <Text style={{ color: colors.muted }}>Grand total</Text><Money paise={calc.totals.grandTotalPaise} bold size={20} />
           </Row>
           <Row>
-            <Button mode="outlined" onPress={onDraft} disabled={busy} style={{ flex: 1 }}>Save draft</Button>
+            {issuedNo == null ? <Button mode="outlined" onPress={onDraft} disabled={busy} style={{ flex: 1 }}>Save draft</Button> : null}
             <Button mode="outlined" onPress={() => void onPreview()} disabled={busy} style={{ flex: 1 }}>Preview</Button>
-            <Button mode="contained" onPress={() => void onIssue()} loading={busy} disabled={busy} style={{ flex: 1.2 }}>Issue</Button>
+            <Button mode="contained" onPress={() => void onIssue()} loading={busy} disabled={busy} style={{ flex: 1.2 }}>{issuedNo != null ? 'Save changes' : 'Issue'}</Button>
           </Row>
         </View>
       }>
-      <Stack.Screen options={{ title: id ? 'Edit draft' : 'New invoice' }} />
+      <Stack.Screen options={{ title: issuedNo != null ? `Edit invoice ${issuedNo}` : id ? 'Edit draft' : 'New invoice' }} />
 
       <SectionCard title="Buyer" right={<Button compact onPress={() => setCustPicker(true)}>Select saved</Button>}>
         <FormText control={control} name="buyerName" label="Customer / Buyer name *" autoCapitalize="words" onChangeExtra={() => w.customerId && setValue('customerId', null)} />
@@ -221,6 +224,13 @@ export default function InvoiceEditor() {
       </SectionCard>
 
       <SectionCard title="Invoice details">
+        {issuedNo != null ? (
+          <View style={{ gap: 4 }}>
+            <Text style={{ fontWeight: '600' }}>Invoice number</Text>
+            <Text variant="headlineSmall" style={{ color: colors.navy, fontWeight: '700' }}>{issuedNo}</Text>
+            <Text style={{ color: colors.muted, ...typo.caption }}>The number stays the same when you edit an issued invoice.</Text>
+          </View>
+        ) : (
         <View style={{ gap: 4 }}>
           <Row style={{ justifyContent: 'space-between' }}>
             <View style={{ flexDirection: 'row', alignItems: 'center' }}><Text style={{ fontWeight: '600' }}>Invoice number</Text><InfoTip topic="invoiceNumber" /></View>
@@ -237,6 +247,7 @@ export default function InvoiceEditor() {
           </Text>
           {noEdited && !manualMode ? <Button compact onPress={() => { setNoEdited(false); setNoEditing(false); setNoText(''); }} style={{ alignSelf: 'flex-start' }}>Use suggested ({suggested})</Button> : null}
         </View>
+        )}
         <Controller control={control} name="invoiceDate" render={({ field, fieldState }) => <DateField label="Invoice date *" value={field.value} onChange={field.onChange} error={fieldState.error?.message} />} />
         <Text style={{ color: colors.muted, ...typo.caption }}>GST type · {supplyLabel}</Text>
         <Controller control={control} name="supplyMode" render={({ field }) => (
@@ -326,7 +337,7 @@ export default function InvoiceEditor() {
         <FormText control={control} name="otherChargesLabel" label="Charge label (e.g. Freight)" />
       </SectionCard>
 
-      {id ? <Button mode="outlined" icon="delete-outline" textColor={colors.red} onPress={() => void onDelete()} disabled={busy} style={{ marginBottom: spacing.md }}>Delete this draft</Button> : null}
+      {id && issuedNo == null ? <Button mode="outlined" icon="delete-outline" textColor={colors.red} onPress={() => void onDelete()} disabled={busy} style={{ marginBottom: spacing.md }}>Delete this draft</Button> : null}
 
       <SectionCard title="Summary">
         <Chip label={supplyLabel} tone="blue" />
