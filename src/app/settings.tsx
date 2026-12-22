@@ -1,5 +1,5 @@
 import React from 'react';
-import { Alert, View } from 'react-native';
+import { View } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
 import { Text } from 'react-native-paper';
 import * as Application from 'expo-application';
@@ -7,6 +7,7 @@ import { Card, Screen, Button } from '@/ui/components';
 import { Group, IconBadge, ListRow, SectionHeader } from '@/ui/kit';
 import { colors, spacing, type } from '@/ui/theme';
 import { useSession } from '@/state/session';
+import { showDialog } from '@/ui/dialog';
 import { useT, LANGUAGES, useLang } from '@/i18n';
 import { useDbQuery } from '@/ui/hooks';
 import { getRow } from '@/db/rowStore';
@@ -29,13 +30,13 @@ export default function Settings() {
   const unsynced = sync.pending + sync.failed + sync.conflicts;
 
   const out = () => {
-    Alert.alert(
-      'Sign out?',
-      unsynced > 0
+    void showDialog({
+      title: 'Sign out?', tone: 'warning', icon: 'logout',
+      message: unsynced > 0
         ? `${unsynced} change(s) have NOT been uploaded yet. They stay safely on this phone under this account and upload the next time you sign in with it. Nobody else signing in on this phone can see them.`
         : 'All your data is backed up. Another Google account can sign in on this phone without seeing your records.',
-      [{ text: 'Cancel', style: 'cancel' }, { text: 'Sign out', style: 'destructive', onPress: async () => { await signOut(); router.replace('/login'); } }],
-    );
+      actions: [{ key: 'out', label: 'Sign out', kind: 'danger' }, { key: 'stay', label: 'Cancel', kind: 'quiet' }],
+    }).then(async (k) => { if (k === 'out') { await signOut(); router.replace('/login'); } });
   };
 
   return (

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert } from 'react-native';
+import { showDialog } from './dialog';
 import { useFocusEffect, usePreventRemove } from 'expo-router';
 import { useSession } from '@/state/session';
 import type { Db } from '@/db/types';
@@ -82,12 +82,10 @@ export function useUndoable() {
 }
 
 export const confirm = (title: string, message: string, confirmLabel = 'Confirm', destructive = false): Promise<boolean> =>
-  new Promise((resolve) => {
-    Alert.alert(title, message, [
-      { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
-      { text: confirmLabel, style: destructive ? 'destructive' : 'default', onPress: () => resolve(true) },
-    ], { cancelable: true, onDismiss: () => resolve(false) });
-  });
+  showDialog({
+    title, message, tone: destructive ? 'danger' : 'info',
+    actions: [{ key: 'yes', label: confirmLabel, kind: destructive ? 'danger' : 'primary' }, { key: 'no', label: 'Cancel', kind: 'quiet' }],
+  }).then((k) => k === 'yes');
 
 export const todayIso = () => {
   const d = new Date();
@@ -109,10 +107,11 @@ export function useDiscardGuard(dirty: boolean): () => void {
   // `disablePrevention()` switches it off before we navigate ourselves. Replaying the action with `navigation.dispatch`
   // instead re-triggers the guard in an endless loop, which crashed the app after every save.
   const disablePrevention = usePreventRemove(dirty && !allowed, ({ repeat }) => {
-    Alert.alert('Discard this entry?', 'You have unsaved changes. If you leave now they are lost.', [
-      { text: 'Keep editing', style: 'cancel' },
-      { text: 'Discard', style: 'destructive', onPress: () => { setAllowed(true); repeat(); } },
-    ]);
+    void showDialog({
+      title: 'Leave without saving?', message: 'You have changes that are not saved yet. If you leave now they will be lost.',
+      tone: 'warning', icon: 'content-save-alert-outline',
+      actions: [{ key: 'stay', label: 'Keep editing' }, { key: 'leave', label: 'Discard changes', kind: 'danger' }],
+    }).then((k) => { if (k === 'leave') { setAllowed(true); repeat(); } });
   });
   return useCallback(() => { setAllowed(true); disablePrevention(); }, [disablePrevention]);
 }

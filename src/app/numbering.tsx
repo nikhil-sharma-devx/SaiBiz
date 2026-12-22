@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Alert, View } from 'react-native';
+import { View } from 'react-native';
+import { showDialog } from '@/ui/dialog';
 import { Stack } from 'expo-router';
 import { Text, TextInput } from 'react-native-paper';
 import { KeyValue, Loading, Row, Screen, SectionCard, SegmentRow, Button } from '@/ui/components';
@@ -50,13 +51,16 @@ export default function InvoiceNumbering() {
     const ok = await run(() => saveNumberingSettings(env, companyId, { mode, prefix, startNumber: Number(start), deviceCode: device }));
     if (ok) { notify('Numbering saved. Invoices you already issued keep their numbers.'); await load(); }
   };
-  const plain = () => Alert.alert('Use plain numbers?', 'New invoices will be numbered 1, 2, 3 ... with no prefix or year, carrying on after your highest issued number. Existing invoices are not changed.', [
-    { text: 'Cancel', style: 'cancel' },
-    { text: 'Use plain numbers', onPress: async () => {
+  const plain = () => void showDialog({
+    title: 'Use plain numbers?', message: 'New invoices will be numbered 1, 2, 3 ... with no prefix, carrying on after your highest issued number. Existing invoices are not changed.',
+    tone: 'info', icon: 'numeric', actions: [{ key: 'go', label: 'Use plain numbers' }, { key: 'no', label: 'Cancel', kind: 'quiet' }],
+  }).then(async (k) => {
+    if (k !== 'go') return;
+    {
       const ok = await run(() => saveNumberingSettings(env, companyId, { mode: 'auto', prefix: '', startNumber: Number(start) || 1, format: '{PREFIX}{SEQ}', seqPadding: 0, deviceCode: '' }));
       if (ok) { notify('Now using plain numbers.'); await load(); }
-    } },
-  ]);
+    }
+  });
 
   return (
     <Screen footer={<Button mode="contained" onPress={() => void save()} disabled={!!problem}>Save numbering</Button>}>
