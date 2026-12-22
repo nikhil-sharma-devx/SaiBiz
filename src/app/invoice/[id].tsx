@@ -9,6 +9,7 @@ import { confirm, dmy, todayIso, useAction, useDbQuery, useUndoable } from '@/ui
 import { notify } from '@/ui/notify';
 import { useSession } from '@/state/session';
 import { usePreview } from '@/state/preview';
+import { getBranding, type BrandSizes } from '@/services/branding';
 import { cancelInvoice, deleteCancelledInvoice, duplicateInvoice, getInvoiceFull, renumberUnsyncedInvoice, setArchived, voidPayment, restorePayment } from '@/services/invoiceService';
 import { getRow } from '@/db/rowStore';
 import { buildInvoiceBody, wrapDocument, type CopyKind } from '@/export/invoiceHtml';
@@ -57,8 +58,9 @@ export default function InvoiceDetail() {
   };
   const makePdf = async (): Promise<GeneratedFile> => (await generateInvoicePdfs(env.db, { fulls: [full], copies, companyId, baseName }))[0]!;
 
-  const view = () => {
-    setPreview(wrapDocument(copies.map((c) => buildInvoiceBody(full, c, { logoData: company?.logo_data as string, signatureData: company?.signature_data as string }))), String(inv.invoice_number));
+  const view = async () => {
+    const build = (b: BrandSizes) => wrapDocument(copies.map((c) => buildInvoiceBody(full, c, { logoData: company?.logo_data as string, signatureData: company?.signature_data as string, ...b })));
+    setPreview(build(await getBranding(env.db)), String(inv.invoice_number), build);
     router.push('/preview');
   };
   const download = () => withBusy('pdf', async () => {
@@ -72,7 +74,8 @@ export default function InvoiceDetail() {
     notify(uri ? `Saved ${f.name}` : 'Save cancelled');
   });
   const print = () => withBusy('print', async () => {
-    await printHtml(wrapDocument(copies.map((c) => buildInvoiceBody(full, c, { logoData: company?.logo_data as string, signatureData: company?.signature_data as string }))));
+    const b = await getBranding(env.db);
+    await printHtml(wrapDocument(copies.map((c) => buildInvoiceBody(full, c, { logoData: company?.logo_data as string, signatureData: company?.signature_data as string, ...b }))));
   });
   const share = () => withBusy('share', async () => { const r = await shareFile(await makePdf(), `Invoice ${inv.invoice_number}`); if (!r.ok) toastError('Could not share', r.message); });
   const whatsapp = () => withBusy('wa', async () => {

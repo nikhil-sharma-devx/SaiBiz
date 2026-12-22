@@ -14,6 +14,9 @@ export type CopyKind = 'original' | 'duplicate';
 export interface PdfAssets {
   logoData?: string | null;      // data: URI
   signatureData?: string | null; // data: URI
+  /** Size of the logo / signature as a percentage of the standard size (100). */
+  logoScale?: number;
+  signatureScale?: number;
 }
 
 const NAVY = '#2a1f6b';
@@ -114,6 +117,9 @@ function taxRows(inv: Plain, items: Plain[]): { label: string; amount: number }[
   return out;
 }
 
+/** A safe size percentage: 50 to 300, 100 when missing. */
+const pct = (n?: number): number => (Number.isFinite(n) ? Math.min(300, Math.max(50, Number(n))) : 100);
+
 export function buildInvoiceBody(full: InvoiceFull, copy: CopyKind, assets: PdfAssets = {}): string {
   const inv = full.invoice;
   const c = (inv.company_snapshot ?? {}) as Plain;
@@ -159,7 +165,7 @@ export function buildInvoiceBody(full: InvoiceFull, copy: CopyKind, assets: PdfA
       <div class="r">${phones ? `Mob.: ${esc(phones)}` : ''}<br>${c.email ? `<span class="em">E-mail : ${esc(c.email)}</span>` : ''}</div>
     </div>
     <div class="brand">
-      ${logo ? `<img class="logo" src="${logo}" />` : '<div class="logo"></div>'}
+      ${logo ? `<img class="logo" src="${logo}" style="width:${Math.round(70 * pct(assets.logoScale) / 100)}px;height:${Math.round(70 * pct(assets.logoScale) / 100)}px" />` : '<div class="logo"></div>'}
       <div class="txt">
         <h1>${esc(c.name)}</h1>
         ${c.tagline ? `<div class="tagline">${esc(c.tagline)}</div>` : ''}
@@ -207,7 +213,7 @@ export function buildInvoiceBody(full: InvoiceFull, copy: CopyKind, assets: PdfA
     <div class="sign">
       <div class="cs">Customer's Sign.</div>
       <div class="pay">${inv.payment_type === 'cash' ? 'CASH' : 'CREDIT'}</div>
-      <div class="sig">${sign ? `<img src="${sign}" />` : ''}<span class="pm">${c.owner_name ? esc(c.owner_name) + ' · ' : ''}Prop./Manager</span></div>
+      <div class="sig">${sign ? `<img src="${sign}" style="height:${Math.round(34 * pct(assets.signatureScale) / 100)}px" />` : ''}<span class="pm">${c.owner_name ? esc(c.owner_name) + ' · ' : ''}Prop./Manager</span></div>
     </div>
     ${c.invoice_footer ? `<div class="small muted" style="text-align:center;padding:0 8px 4px">${esc(c.invoice_footer)}</div>` : ''}
   </div></div></section>`;

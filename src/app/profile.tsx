@@ -1,3 +1,4 @@
+import { getBranding, type BrandSizes } from '@/services/branding';
 import { localDateIso } from '@/domain/localDate';
 import React, { useEffect, useState } from 'react';
 import { Image, View } from 'react-native';
@@ -65,7 +66,7 @@ export default function Profile() {
     if (ok) { reset(getValues()); setBaseImages({ logo, sign }); notify('Business profile saved. New invoices use it; issued invoices keep their original details.'); }
   }, () => toast('Please fix the highlighted fields.', { tone: 'error' }));
 
-  const preview = () => {
+  const preview = async () => {
     const v = getValues();
     const parsed = companySchema.safeParse(v);
     const base = parsed.success ? { ...company, ...Object.fromEntries(Object.entries(v).map(([k, val]) => [k, val === '' ? null : val])) } : company;
@@ -73,7 +74,8 @@ export default function Profile() {
       companyId, buyerName: 'Sample Customer', buyerAddress: 'Customer address line', buyerIdType: 'none', buyerStateCode: String(v.state_code || '08'), invoiceDate: localDateIso(),
       paymentType: v.default_payment_type, items: [{ name: 'Sample product', hsn: '6815', uom: v.default_uom || 'Pcs', quantityMilli: 1_000_000, ratePaise: 800, taxCategory: 'taxable', gstRateBp: 500 }],
     }, base as Plain, '1');
-    setPreview(wrapDocument([buildInvoiceBody(full, 'original', { logoData: logo, signatureData: sign })]), 'Invoice preview');
+    const build = (b: BrandSizes) => wrapDocument([buildInvoiceBody(full, 'original', { logoData: logo, signatureData: sign, ...b })]);
+    setPreview(build(await getBranding(env.db)), 'Invoice preview', build);
     router.push('/preview');
   };
 
