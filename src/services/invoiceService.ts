@@ -7,7 +7,8 @@ import { DUPLICATE_NUMBER_MESSAGE, getNumberingState, isNumberTaken, nextFreeNum
 import { decodeRow, getRow, restoreRow, saveRow, type Plain, type StoreEnv } from '@/db/rowStore';
 import type { Row } from '@/db/types';
 import { getOpsSettings } from './opsSettings';
-import { assertCanRemove, postAutoMovement, StockError } from './stockService';
+import { assertCanRemove, postAutoMovement, StockError, syncSourcedMovement } from './stockService';
+import { formatINR } from '@/domain/money';
 
 /** Application service for the invoice lifecycle. UI never touches SQL for writes. */
 
@@ -132,7 +133,13 @@ async function writeInvoice(env: StoreEnv, i: InvoiceInput, status: 'draft' | 'i
     const company = await getRow(env.db, 'companies', i.companyId);
     if (!company) throw new InvoiceError('Business profile not found. Set it up first.');
     const existing = i.id ? await getRow(env.db, 'invoices', i.id) : null;
-    if (existing && existing.status !== 'draft') throw new InvoiceError('Issued invoices are locked. Use cancel or duplicate.');
+    if (existing && existing.status === 'cancelled') throw new InvoiceError('A cancelled invoice cannot be edited. Duplicate it as a new draft instead.');
+    // An issued invoice stays issued with the same number: it is corrected in place (for example after a return of broken bricks).
+    const revising = !!existing && existing.status === 'issued';
+    if (revising && status !== 'issued') throw new InvoiceError('An issued invoice cannot go back to a draft.');
+    if (revising && financialYearOf(i.invoiceDate) !== String(existing!.fiscal_year)) {
+      throw new InvoiceError(`The invoice date must stay in financial year ${String(existing!.fiscal_year)}, because the invoice number belongs to that year.`);
+    }
 
     const { supply, calc, stateCode } = compute(i, String(company.state_code ?? '08'));
     const fy = financialYearOf(i.invoiceDate);
@@ -165,8 +172,15 @@ async function writeInvoice(env: StoreEnv, i: InvoiceInput, status: 'draft' | 'i
       }
     }
 
-    const syncInventory = i.syncInventory ?? (await getOpsSettings(env.db)).linkBilling;
+    const syncInventory = i.syncInventory ?? (revising ? !!existing!.inventory_sync : (await getOpsSettings(env.db)).linkBilling);
     const now = env.clock.now();
+    if (revising) {
+      const paid = await paidTotal(env.db, i.id!);
+      if (calc.totals.grandTotalPaise < paid) {
+        throw new InvoiceError(`Payments of ${formatINR(paid)} are already recorded, which is more than the new total of ${formatINR(calc.totals.grandTotalPaise)}. Void or reduce a payment first.`);
+      }
+    }
+    const before = revising ? { grand_total_paise: Number(existing!.grand_total_paise), buyer_name: String(existing!.buyer_name) } : null;
     const inv = await saveRow(env, 'invoices', {
       id: i.id,
       company_id: i.companyId,
@@ -208,8 +222,8 @@ async function writeInvoice(env: StoreEnv, i: InvoiceInput, status: 'draft' | 'i
       grand_total_paise: calc.totals.grandTotalPaise,
       amount_in_words: amountInWords(calc.totals.grandTotalPaise),
       notes: i.notes || null,
-      issued_at: status === 'issued' ? now : null,
-      archived: false,
+      issued_at: revising ? existing!.issued_at : status === 'issued' ? now : null,
+      archived: revising ? !!existing!.archived : false,
       duplicated_from_id: i.duplicatedFromId ?? null,
     }, { inTx: true });
     const invoiceId = inv.id as string;
@@ -245,7 +259,18 @@ async function writeInvoice(env: StoreEnv, i: InvoiceInput, status: 'draft' | 'i
 
     // Inventory: only when this invoice is set to sync, and only for products that track stock
     // (services and non-stock items are skipped). Each line posts once, keyed by the invoice item.
-    if (status === 'issued' && syncInventory) {
+    if (revising) try {
+      // Corrected in place: change the stock postings by the difference only, remove those of deleted lines.
+      const removedRows = olds.filter((o) => !keep.has(o.id as string));
+      for (const o of removedRows) await syncSourcedMovement(env, `invoice:${invoiceId}:${o.id as string}`, null, 'this invoice line');
+      for (const { rowId, it } of savedItems) {
+        const prod = it.productId ? await getRow(env.db, 'products', it.productId) : null;
+        const tracked = !!(syncInventory && prod && !prod.deleted_at && prod.track_inventory);
+        await syncSourcedMovement(env, `invoice:${invoiceId}:${rowId}`, tracked
+          ? { productId: it.productId!, type: 'sale', quantityMilli: -it.quantityMilli, date: i.invoiceDate, invoiceId, notes: `Invoice ${number}` } : null,
+        String(prod?.name ?? it.name));
+      }
+    } catch (e) { if (e instanceof StockError) throw new InvoiceError(e.message); throw e; } else if (status === 'issued' && syncInventory) {
       const lines: { rowId: string; productId: string; name: string; qty: number }[] = [];
       for (const { rowId, it } of savedItems) {
         if (!it.productId) continue;
@@ -265,8 +290,9 @@ async function writeInvoice(env: StoreEnv, i: InvoiceInput, status: 'draft' | 'i
       }
     }
 
-    await audit(env, invoiceId, status === 'issued' ? 'issued' : existing ? 'draft_updated' : 'draft_created', {
+    await audit(env, invoiceId, revising ? 'revised' : status === 'issued' ? 'issued' : existing ? 'draft_updated' : 'draft_created', {
       number, grand_total_paise: calc.totals.grandTotalPaise, ...(numberSource ? { number_source: numberSource } : {}),
+      ...(before ? { before } : {}),
     });
     return invoiceId;
   });

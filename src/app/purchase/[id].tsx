@@ -81,6 +81,7 @@ export default function PurchaseDetail() {
       {finalized ? (
         <Row style={{ marginBottom: spacing.md, flexWrap: 'wrap' }}>
           <Button mode="contained" icon="cash-plus" disabled={bal.outstandingPaise <= 0} onPress={() => { setAmount((bal.outstandingPaise / 100).toFixed(2)); setDlg('pay'); }}>Record payment</Button>
+          <Button mode="outlined" icon="pencil" onPress={() => router.push({ pathname: '/purchase-edit', params: { id } })}>Edit</Button>
           <Button mode="outlined" icon="keyboard-return" onPress={() => setDlg('return')}>Return</Button>
           <Button textColor={colors.red} onPress={() => setDlg('cancel')}>Cancel bill</Button>
         </Row>

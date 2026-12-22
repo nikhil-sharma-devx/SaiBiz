@@ -93,12 +93,45 @@ describe('invoice lifecycle', () => {
     expect((await getInvoiceFull(db, d))!.items).toHaveLength(1);
   });
 
-  it('locks issued invoices against editing', async () => {
+  it('an issued invoice can be corrected in place: same number, new totals, audit entry', async () => {
+    const { db, env, companyId } = await setup();
+    const id = await issueInvoice(env, input(companyId));
+    const before = (await getInvoiceFull(db, id))!.invoice;
+    await issueInvoice(env, { ...input(companyId), id, buyerName: 'Corrected Name', items: [{ ...input(companyId).items[0]!, quantityMilli: 500_000 }] });
+    const after = (await getInvoiceFull(db, id))!;
+    expect(after.invoice.invoice_number).toBe(before.invoice_number);
+    expect(after.invoice.status).toBe('issued');
+    expect(after.invoice.buyer_name).toBe('Corrected Name');
+    expect(Number(after.invoice.grand_total_paise)).toBeLessThan(Number(before.grand_total_paise));
+    expect(after.items).toHaveLength(1);
+    const log = await db.all(`SELECT action FROM invoice_audit_logs WHERE invoice_id=? ORDER BY created_at`, [id]);
+    expect(log.map((r) => r.action)).toContain('revised');
+  });
+
+  it('cannot be turned back into a draft, moved to another financial year, or edited once cancelled; only drafts can be deleted', async () => {
     const { env, companyId } = await setup();
     const id = await issueInvoice(env, input(companyId));
-    await expect(saveDraft(env, { ...input(companyId), id, buyerName: 'Hack' })).rejects.toThrow(/locked/);
-    await expect(issueInvoice(env, { ...input(companyId), id })).rejects.toThrow(/locked/);
+    await expect(saveDraft(env, { ...input(companyId), id, buyerName: 'x' })).rejects.toThrow(/back to a draft/);
+    await expect(issueInvoice(env, { ...input(companyId), id, invoiceDate: '2027-05-01' })).rejects.toThrow(/financial year/);
     await expect(deleteDraft(env, id)).rejects.toThrow(/Only drafts/);
+    await cancelInvoice(env, id, 'wrong');
+    await expect(issueInvoice(env, { ...input(companyId), id })).rejects.toThrow(/cancelled/);
+  });
+
+  it('correcting a bill after goods come back changes stock by the difference and keeps payments in check', async () => {
+    const { db, env, companyId } = await setup();
+    const p = await saveRow(env, 'products', { name: 'Fly Ash Bricks', uom: 'Pcs', track_inventory: true });
+    await addStockMovement(env, { productId: p.id as string, type: 'opening', quantity: '5000', date: '2026-06-01' });
+    const line = { productId: p.id as string, name: 'Fly Ash Bricks', uom: 'Pcs', quantityMilli: 1_000_000, ratePaise: 500, taxCategory: 'taxable' as const, gstRateBp: 500 };
+    const id = await issueInvoice(env, input(companyId, { items: [line], syncInventory: true }));
+    expect((await stockLevels(db))[0]!.remainingMilli).toBe(4_000_000);
+    const itemId = (await getInvoiceFull(db, id))!.items[0]!.id as string;
+    await issueInvoice(env, input(companyId, { id, items: [{ ...line, id: itemId, quantityMilli: 800_000 }], syncInventory: true })); // 200 came back broken
+    expect((await stockLevels(db))[0]!.remainingMilli).toBe(4_200_000);
+    const total = Number((await getInvoiceFull(db, id))!.invoice.grand_total_paise);
+    await recordPayment(env, { invoiceId: id, date: '2026-06-11', amountPaise: total, method: 'Cash' });
+    await expect(issueInvoice(env, input(companyId, { id, items: [{ ...line, id: itemId, quantityMilli: 100_000 }], syncInventory: true }))).rejects.toThrow(/Payments of/);
+    expect((await stockLevels(db))[0]!.remainingMilli).toBe(4_200_000);
   });
 
   it('keeps the original company snapshot when the profile changes later', async () => {

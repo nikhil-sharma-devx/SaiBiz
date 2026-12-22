@@ -127,10 +127,12 @@ describe('purchase bills', () => {
     await expect(finalizePurchase(env, bill(supplierId, { items: [] }))).rejects.toThrow(/at least one item/);
     await expect(finalizePurchase(env, { ...bill(supplierId), supplierId: null })).rejects.toThrow(/supplier/i);
   });
-  it('locks a finalized purchase', async () => {
-    const { env, supplierId } = await setup();
+  it('a finalized purchase can be corrected in place but not turned back into a draft', async () => {
+    const { db, env, supplierId } = await setup();
     const id = await finalizePurchase(env, bill(supplierId));
-    await expect(savePurchaseDraft(env, bill(supplierId, { id }))).rejects.toThrow(/locked/);
+    await expect(savePurchaseDraft(env, bill(supplierId, { id }))).rejects.toThrow(/back to a draft/);
+    await finalizePurchase(env, bill(supplierId, { id, notes: 'Corrected' }));
+    expect((await getPurchaseFull(db, id))!.purchase).toMatchObject({ status: 'finalized', notes: 'Corrected' });
   });
   it('uses IGST when the supplier is in another state', async () => {
     const { db, env } = await setup();
