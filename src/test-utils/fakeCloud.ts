@@ -24,7 +24,7 @@ export class FakeCloud {
     };
   }
 
-  private t(name: string) {
+  t(name: string) {
     if (!this.tables.has(name)) this.tables.set(name, new Map());
     return this.tables.get(name)!;
   }
@@ -48,6 +48,10 @@ export class FakeCloud {
           return { kind: 'rejected', code: '23505', message: 'duplicate key value violates invoices_number_uq' };
         }
       }
+    }
+    // Mirror of the stock_movements.product_id foreign key.
+    if (table === 'stock_movements' && row.product_id && !this.t('products').has(row.product_id as string)) {
+      return { kind: 'rejected', code: '23503', message: 'violates foreign key constraint saibiz_stock_movements_product_id_fkey' };
     }
     // Mirror of the guard_issued_children trigger: children of an issued/cancelled invoice cannot be UPDATED.
     if ((table === 'invoice_items' || table === 'invoice_tax_summary') && existing) {
