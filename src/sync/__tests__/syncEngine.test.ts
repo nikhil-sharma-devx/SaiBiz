@@ -253,4 +253,20 @@ describe('sync resilience', () => {
     expect(await d.db.first('SELECT id FROM sync_queue WHERE row_id=?', [row.id as string])).toBeNull();
     expect(await d.db.first('SELECT id FROM sync_conflicts WHERE resolved_at IS NULL')).toBeNull();
   });
+
+  it('re-sends a product the cloud lost, so a stock entry that points at it is accepted', async () => {
+    const cloud = new FakeCloud(A);
+    const d = await device(A, cloud);
+    const product = await saveRow(d.env, 'products', { name: 'Fly Ash Bricks', uom: 'Pcs' });
+    await d.engine.run();
+    // The cloud is cleared while the phone still remembers the product as uploaded.
+    cloud.t('products').clear();
+    await saveRow(d.env, 'stock_movements', { product_id: product.id, movement_type: 'opening', quantity_milli: 1000, movement_date: '2026-06-01' });
+    await d.engine.run();
+    d.clock.advance(60 * 60 * 1000);
+    const r = await d.engine.run();
+    expect(cloud.t('products').has(product.id as string)).toBe(true);
+    expect(cloud.t('stock_movements').size).toBe(1);
+    expect(r.failed).toBe(0);
+  });
 });
