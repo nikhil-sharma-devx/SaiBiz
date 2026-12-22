@@ -7,6 +7,7 @@ import { deleteDraft, restoreDraft } from '@/services/invoiceService';
 import { Card, Chip, EmptyState, Row, SegmentRow, StatusChip, Money, Fab, useRefreshControl } from '@/ui/components';
 import { colors, radius, spacing, typo } from '@/ui/theme';
 import { dmy, todayIso, useDbQuery, useUndoable } from '@/ui/hooks';
+import { useT } from '@/i18n';
 import { listInvoices, listInvoiceYears, type InvoiceListQuery, type InvoiceSort } from '@/repos/queries';
 import { financialYearOf } from '@/domain/invoiceNumber';
 
@@ -19,6 +20,7 @@ const SORTS: { value: InvoiceSort; label: string }[] = [
 ];
 
 export default function Invoices() {
+  const t = useT();
   const refreshControl = useRefreshControl();
   const router = useRouter();
   const env = useSession((s) => s.env)!;
@@ -37,11 +39,11 @@ export default function Invoices() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <View style={{ paddingHorizontal: spacing.md, paddingTop: spacing.md, gap: 4 }}>
-        <Searchbar placeholder="Search invoices" value={search} onChangeText={setSearch} style={{ backgroundColor: colors.card, borderRadius: radius.lg }} inputStyle={{ minHeight: 0 }} />
-        <SegmentRow horizontal value={year} onChange={setYear} options={[...yearOptions.map((y) => ({ value: y, label: `FY ${y}` })), { value: 'all', label: 'All years' }]} />
-        <SegmentRow horizontal value={status} onChange={setStatus} options={FILTERS} />
+        <Searchbar placeholder={t('Search invoices')} value={search} onChangeText={setSearch} style={{ backgroundColor: colors.card, borderRadius: radius.lg }} inputStyle={{ minHeight: 0 }} />
+        <SegmentRow horizontal value={year} onChange={setYear} options={[...yearOptions.map((y) => ({ value: y, label: `FY ${y}` })), { value: 'all', label: t('All years') }]} />
+        <SegmentRow horizontal value={status} onChange={setStatus} options={FILTERS.map((f) => ({ ...f, label: t(f.label) }))} />
         <Row>
-          <View style={{ flex: 1 }}><SegmentRow horizontal value={sort} onChange={setSort} options={SORTS} /></View>
+          <View style={{ flex: 1 }}><SegmentRow horizontal value={sort} onChange={setSort} options={SORTS.map((f) => ({ ...f, label: t(f.label) }))} /></View>
           <IconButton icon={desc ? 'sort-descending' : 'sort-ascending'} mode="contained-tonal" size={20} onPress={() => setDesc(!desc)} accessibilityLabel="Toggle sort direction" />
           <IconButton icon={archived ? 'archive' : 'archive-outline'} mode={archived ? 'contained' : 'contained-tonal'} size={20} onPress={() => setArchived(!archived)} accessibilityLabel="Show archived" />
         </Row>
@@ -51,7 +53,7 @@ export default function Invoices() {
         data={data ?? []}
         keyExtractor={(i) => i.id}
         contentContainerStyle={{ padding: spacing.md, paddingBottom: 180, gap: 8 }}
-        ListEmptyComponent={loading ? undefined : <EmptyState title={search || status !== 'all' ? 'No matching invoices' : 'No invoices yet'}  />}
+        ListEmptyComponent={loading ? undefined : <EmptyState title={search || status !== 'all' ? t('No matching invoices') : t('No invoices yet')}  />}
         renderItem={({ item: r }) => (
           <Card onPress={() => router.push(r.status === 'draft' ? `/invoice/new?id=${r.id}` : `/invoice/${r.id}`)} style={{ padding: spacing.md }}>
             <Row style={{ justifyContent: 'space-between' }}>
@@ -73,7 +75,7 @@ export default function Invoices() {
           </Card>
         )}
       />
-      <Fab label="New invoice" onPress={() => router.push('/invoice/new')} tab />
+      <Fab label={t('New invoice')} onPress={() => router.push('/invoice/new')} tab />
     </View>
   );
 }

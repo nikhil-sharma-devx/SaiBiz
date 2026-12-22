@@ -7,10 +7,12 @@ import { Card, Screen, Button } from '@/ui/components';
 import { Group, IconBadge, ListRow, SectionHeader } from '@/ui/kit';
 import { colors, spacing, type } from '@/ui/theme';
 import { useSession } from '@/state/session';
+import { useT } from '@/i18n';
 
 export default function Settings() {
   const { email, name, userId, sync, signOut } = useSession();
   const router = useRouter();
+  const t = useT();
   const unsynced = sync.pending + sync.failed + sync.conflicts;
 
   const out = () => {
@@ -25,11 +27,11 @@ export default function Settings() {
 
   return (
     <Screen>
-      <Stack.Screen options={{ title: 'Account & settings' }} />
+      <Stack.Screen options={{ title: t('Settings') }} />
       <Card style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
         <IconBadge icon="account-outline" size={48} />
         <View style={{ flex: 1 }}>
-          <Text style={[type.headline, { color: colors.text }]} numberOfLines={1}>{name ?? 'Your account'}</Text>
+          <Text style={[type.headline, { color: colors.text }]} numberOfLines={1}>{name ?? t('Your account')}</Text>
           <Text style={[type.caption, { color: colors.muted }]} numberOfLines={1}>{email ?? '—'}</Text>
         </View>
       </Card>
@@ -38,19 +40,24 @@ export default function Settings() {
       </Text>
 
       <View style={{ marginTop: spacing.lg }}>
-        <SectionHeader title="Business" />
+        <SectionHeader title={t('Business')} />
         <Group>
-          <ListRow icon="domain" title="Business profile" subtitle="Name, GSTIN, bank details, logo" onPress={() => router.push('/profile')} />
-          <ListRow icon="numeric" title="Invoice numbering" subtitle="Automatic or manual numbers, prefix and yearly restart" onPress={() => router.push('/numbering')} />
-          <ListRow icon="cog-outline" title="Labour & inventory settings" subtitle="Default rate and unit, stock rules and low-stock alerts" onPress={() => router.push('/labour/settings')} />
+          <ListRow icon="domain" title={t('Business profile')} subtitle={t('Name, GSTIN, bank details, logo')} onPress={() => router.push('/profile')} />
+          <ListRow icon="numeric" title={t('Invoice numbering')} subtitle={t('Start number, prefix and series letter')} onPress={() => router.push('/numbering')} />
         </Group>
       </View>
 
       <View style={{ marginTop: spacing.lg }}>
-        <SectionHeader title="Your data" />
+        <SectionHeader title={t('Preferences')} />
         <Group>
-          <ListRow icon="cloud-sync-outline" title="Sync & backup" subtitle={unsynced > 0 ? `${unsynced} change${unsynced > 1 ? 's' : ''} not uploaded yet` : 'Everything is backed up'} onPress={() => router.push('/sync')} />
-          <ListRow icon="export-variant" title="Export Center" subtitle="PDF and Excel, share on WhatsApp" onPress={() => router.push('/export')} />
+          <ListRow icon="tune-variant" title={t('Preferences')} subtitle={t('Defaults, inventory and labour')} onPress={() => router.push('/preferences')} />
+        </Group>
+      </View>
+
+      <View style={{ marginTop: spacing.lg }}>
+        <SectionHeader title={t('Your data')} />
+        <Group>
+          <ListRow icon="cloud-sync-outline" title={t('Sync & backup')} subtitle={unsynced > 0 ? `${unsynced} change${unsynced > 1 ? 's' : ''} not uploaded yet` : t('Everything is backed up')} onPress={() => router.push('/sync')} />
         </Group>
       </View>
 

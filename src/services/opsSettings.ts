@@ -19,11 +19,13 @@ export interface OpsSettings {
   allowNegativeStock: boolean;
   /** Stock at or below this (milli-units) is "low". 0 = no alert. */
   lowStockMilli: number;
+  /** App language. */
+  language: 'en' | 'hi';
 }
 
 export const OPS_DEFAULTS: OpsSettings = {
   defaultRatePaise: 0, defaultUnit: 'Pcs', hourlyTracking: false, shiftTracking: false, individualAttendance: true,
-  linkProduction: false, linkBilling: true, linkTransport: true, allowNegativeStock: false, lowStockMilli: 0,
+  linkProduction: false, linkBilling: true, linkTransport: true, allowNegativeStock: false, lowStockMilli: 0, language: 'en',
 };
 
 const KEY = 'ops';

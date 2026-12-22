@@ -4,6 +4,7 @@ import { IconButton } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { colors, headerOptions, raised, typo } from '@/ui/theme';
 import { SyncIndicator } from '@/ui/SyncIndicator';
+import { useT } from '@/i18n';
 
 const icon = (name: keyof typeof MaterialCommunityIcons.glyphMap) => {
   const TabIcon = ({ color, size }: { color: unknown; size: number }) => <MaterialCommunityIcons name={name} color={String(color)} size={size + 2} />;
@@ -13,6 +14,7 @@ const icon = (name: keyof typeof MaterialCommunityIcons.glyphMap) => {
 
 export default function TabsLayout() {
   const router = useRouter();
+  const t = useT();
   return (
     <Tabs
       screenOptions={{
@@ -27,11 +29,11 @@ export default function TabsLayout() {
         tabBarStyle: { position: 'absolute', left: 14, right: 14, bottom: 14, height: 66, paddingBottom: 8, paddingTop: 8, borderRadius: 22, borderTopWidth: 0, backgroundColor: colors.card, ...raised },
         tabBarLabelStyle: { ...typo.caption, fontWeight: '600' },
       }}>
-      <Tabs.Screen name="index" options={{ title: 'Home', tabBarIcon: icon('view-dashboard-outline') }} />
-      <Tabs.Screen name="invoices" options={{ title: 'Invoices', tabBarIcon: icon('file-document-outline') }} />
-      <Tabs.Screen name="customers" options={{ title: 'Customers', tabBarIcon: icon('account-group-outline') }} />
-      <Tabs.Screen name="products" options={{ title: 'Products', tabBarIcon: icon('cube-outline') }} />
-      <Tabs.Screen name="more" options={{ title: 'More', tabBarIcon: icon('dots-grid') }} />
+      <Tabs.Screen name="index" options={{ title: t('Home'), tabBarIcon: icon('view-dashboard-outline') }} />
+      <Tabs.Screen name="invoices" options={{ title: t('Invoices'), tabBarIcon: icon('file-document-outline') }} />
+      <Tabs.Screen name="customers" options={{ title: t('Customers'), tabBarIcon: icon('account-group-outline') }} />
+      <Tabs.Screen name="products" options={{ title: t('Products'), tabBarIcon: icon('cube-outline') }} />
+      <Tabs.Screen name="more" options={{ title: t('More'), tabBarIcon: icon('dots-grid') }} />
     </Tabs>
   );
 }

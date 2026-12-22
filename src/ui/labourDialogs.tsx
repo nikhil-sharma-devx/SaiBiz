@@ -110,7 +110,7 @@ function ProductionForm({ onDismiss, groups, settings, groupId, initial }: Produ
               ) : null}
               {settings.shiftTracking ? <TextInput mode="outlined" dense label="Shift (Morning / Evening…)" value={shift} onChangeText={setShift} /> : null}
               <TextInput mode="outlined" dense label="Notes (optional)" value={notes} onChangeText={setNotes} />
-              {!loading && productId && !settings.linkProduction ? <Text style={{ color: colors.muted, fontSize: 12 }}>Stock is not added automatically. Turn on “Link production with inventory” in Labour settings if you want that.</Text> : null}
+              {!loading && productId && !settings.linkProduction ? <Text style={{ color: colors.muted, fontSize: 12 }}>Stock is not added automatically. Turn on “Production adds to stock” in Settings, Preferences if you want that.</Text> : null}
             </View>
           </Dialog.ScrollArea>
           <Dialog.Actions><Button onPress={onDismiss}>Cancel</Button><Button mode="contained" onPress={() => void save()}>Save</Button></Dialog.Actions>

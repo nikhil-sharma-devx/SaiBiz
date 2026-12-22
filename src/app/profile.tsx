@@ -8,7 +8,7 @@ import { Text } from 'react-native-paper';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Card, FormText, Loading, Row, Screen, SectionCard, SegmentRow, Button } from '@/ui/components';
-import { Group, IconBadge, ListRow, SwitchRow } from '@/ui/kit';
+import { Group, IconBadge, SwitchRow } from '@/ui/kit';
 import { colors, spacing, typo } from '@/ui/theme';
 import { useAction, useDiscardGuard } from '@/ui/hooks';
 import { notify } from '@/ui/notify';
@@ -136,7 +136,6 @@ export default function Profile() {
       </SectionCard>
 
       <SectionCard title="Invoice settings" collapsible>
-        <Group><ListRow icon="numeric" title="Invoice numbering" subtitle="Prefix, starting number, manual or automatic" onPress={() => router.push('/numbering')} /></Group>
         <Text style={{ color: colors.muted, ...typo.caption }}>Default payment type</Text>
         <Controller control={control} name="default_payment_type" render={({ field }) => <SegmentRow value={field.value} onChange={field.onChange} options={[{ value: 'cash', label: 'Cash' }, { value: 'credit', label: 'Credit' }]} />} />
         <FormText control={control} name="default_uom" label="Default unit (UOM)" />
