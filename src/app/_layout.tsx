@@ -9,6 +9,7 @@ import { envProblems } from '@/config/env';
 import { useSession } from '@/state/session';
 import { colors, headerOptions, theme } from '@/ui/theme';
 import { ToastHost } from '@/ui/toast';
+import { DialogHost } from '@/ui/dialog';
 import { ReminderSync } from '@/ui/ReminderSync';
 import { LanguageSync } from '@/ui/LanguageSync';
 
@@ -53,6 +54,7 @@ export default function RootLayout() {
           <ReminderSync />
           <LanguageSync />
           <ToastHost />
+          <DialogHost />
         </PaperProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>

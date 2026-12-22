@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Alert, View } from 'react-native';
+import { View } from 'react-native';
+import { showDialog } from '@/ui/dialog';
 import { Stack, useRouter } from 'expo-router';
 import { supabase } from '@/lib/supabase';
 import { checkCloudSchema, type CloudSchemaProblem } from '@/sync/supabaseRemote';
@@ -39,12 +40,14 @@ export default function SyncScreen() {
 
   const resolve = (id: string, choice: 'keep_server' | 'keep_local' | 'discard_local') => {
     const msg = choice === 'keep_server' ? 'Your changes on this phone to this record will be discarded and the cloud version kept.' : choice === 'discard_local' ? 'This record will be removed from this phone and will not be uploaded. The cloud has no copy of it.' : 'Your version will replace the cloud version.';
-    Alert.alert(choice === 'keep_server' ? 'Keep cloud version?' : choice === 'discard_local' ? 'Discard this record?' : 'Keep my version?', msg, [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Confirm', style: 'destructive', onPress: async () => {
-        try { await getEngine()?.resolveConflict(id, choice); afterWrite(); } catch (e) { toastError('Cannot resolve', (e as Error).message); }
-      } },
-    ]);
+    void showDialog({
+      title: choice === 'keep_server' ? 'Keep the cloud version?' : choice === 'discard_local' ? 'Discard this record?' : 'Keep my version?', message: msg,
+      tone: choice === 'keep_local' ? 'info' : 'warning', icon: choice === 'discard_local' ? 'delete-outline' : 'cloud-sync-outline',
+      actions: [{ key: 'go', label: choice === 'keep_server' ? 'Keep cloud version' : choice === 'discard_local' ? 'Discard record' : 'Keep my version', kind: choice === 'keep_local' ? 'primary' : 'danger' }, { key: 'no', label: 'Cancel', kind: 'quiet' }],
+    }).then(async (k) => {
+      if (k !== 'go') return;
+      try { await getEngine()?.resolveConflict(id, choice); afterWrite(); } catch (e) { toastError('Cannot resolve', (e as Error).message); }
+    });
   };
 
   if (!data) return <Screen><Loading /></Screen>;
